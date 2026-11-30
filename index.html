@@ -1832,11 +1832,32 @@ async function apiRequest(path, options = {}) {
     data = await response.json();
   } catch (error) {}
 
-  if (!response.ok || data.success === false) {
-    throw new Error(
-      data.message || data.error || "Server request failed."
-    );
+  
+if (response.status === 401) {
+  sessionStorage.removeItem("wakaunduApiToken");
+
+  if (currentRole === "member") {
+    clearLoginSession();
+
+    currentRole = null;
+    currentCustomer = null;
+
+    document.querySelectorAll(".panel").forEach(panel => {
+      panel.style.display = "none";
+    });
+
+    document.getElementById("memberDashboardContent").style.display = "none";
+    document.getElementById("publicPortal").style.display = "block";
   }
+
+  throw new Error("Your login session has expired. Please log in again.");
+}
+
+if (!response.ok || data.success === false) {
+  throw new Error(
+    data.message || data.error || "Server request failed."
+  );
+}
 
   return data;
 }
