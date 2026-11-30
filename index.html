@@ -1968,81 +1968,105 @@ async function createProfilePhoto(file) {
 }
 
 /* CUSTOMER REGISTRATION */
-document.getElementById("registrationForm")
-.addEventListener("submit", async function(event) {
-  event.preventDefault();
+const registrationForm = document.getElementById("registrationForm");
 
-  if (!this.reportValidity()) return;
+if (registrationForm) {
+  registrationForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-  const name = document.getElementById("customerName").value.trim();
-  const rawPhone = document.getElementById("customerPhone").value.trim();
-  const phone = rawPhone.replace(/[\s()-]/g, "");
-  const idType = document.getElementById("customerIdType").value;
-  const idNumber = document.getElementById("customerIdNumber").value.trim();
-  const pin = document.getElementById("customerPIN").value;
-  const confirmPIN = document.getElementById("confirmPIN").value;
-  const result = document.getElementById("registrationMessage");
-  const photoFile = document.getElementById("customerPhoto").files[0];
+    const fullName = document.getElementById("customerName").value.trim();
+    const phone = document.getElementById("customerPhone").value.trim();
+    const idType = document.getElementById("customerIdType").value;
+    const idNumber = document.getElementById("customerIdNumber").value.trim();
+    const pin = document.getElementById("customerPIN").value;
+    const confirmPIN = document.getElementById("confirmPIN").value;
+    const message = document.getElementById("registrationMessage");
 
-  let profilePhoto = "";
+    if (pin !== confirmPIN) {
+      message.textContent = "PINs do not match.";
+      return;
+    }
 
-  try {
-    profilePhoto = await createProfilePhoto(photoFile);
-  } catch (error) {
-    result.textContent = error.message;
-    return;
-  }
+    if (!/^\d{4}$/.test(pin)) {
+      message.textContent = "PIN must contain exactly 4 digits.";
+      return;
+    }
 
-  if (!/^(0[17]\d{8}|\+[1-9]\d{7,14})$/.test(phone)) {
-    result.textContent = "Enter a valid phone number.";
-    return;
-  }
+    message.textContent = "Registering your account. Please wait...";
 
-  if (customers.some(customer =>
-  customer.phone === phone &&
-  customer.status !== "DELETED"
-)) {
-  result.textContent =
-    "This phone number belongs to an existing account. Contact Admin if it is deactivated.";
-  return;
+    try {
+      await apiRequest("/api/register", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName,
+          phone,
+          idType,
+          idNumber,
+          pin
+        })
+      });
+
+      message.textContent =
+        "Registration successful. Your account has been saved. Please log in.";
+
+      registrationForm.reset();
+
+    } catch (error) {
+      message.textContent = "Registration failed: " + error.message;
+    }
+  });
 }
 
-  if (!/^\d{4}$/.test(pin)) {
-    result.textContent = "PIN must contain exactly 4 digits.";
-    return;
-  }
+/* CUSTOMER REGISTRATION */
+const registrationForm = document.getElementById("registrationForm");
 
-  if (pin !== confirmPIN) {
-    result.textContent = "Your PINs do not match.";
-    return;
-  }
+if (registrationForm) {
+  registrationForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-  const customer = {
-    id: "WP" + Date.now(),
-    name,
-    phone,
-    idType,
-    idNumber,
-    pin,
-    profilePhoto,
-    status: "ACTIVE",
-    created: new Date().toISOString()
-  };
+    const fullName = document.getElementById("customerName").value.trim();
+    const phone = document.getElementById("customerPhone").value.trim();
+    const idType = document.getElementById("customerIdType").value;
+    const idNumber = document.getElementById("customerIdNumber").value.trim();
+    const pin = document.getElementById("customerPIN").value;
+    const confirmPIN = document.getElementById("confirmPIN").value;
+    const message = document.getElementById("registrationMessage");
 
-  customers.push(customer);
+    if (pin !== confirmPIN) {
+      message.textContent = "PINs do not match.";
+      return;
+    }
 
-  if (!save("wakaunduCustomers", customers)) {
-    customers.pop();
-    result.textContent = "Registration failed. Please try again.";
-    return;
-  }
+    if (!/^\d{4}$/.test(pin)) {
+      message.textContent = "PIN must contain exactly 4 digits.";
+      return;
+    }
 
-  result.textContent =
-    "Congratulations " + name +
-    "! Your WakaunduPay demo account has been registered successfully.";
+    message.textContent = "Registering your account. Please wait...";
 
-  this.reset();
-});
+    try {
+      await apiRequest("/api/register", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName,
+          phone,
+          idType,
+          idNumber,
+          pin
+        })
+      });
+
+      message.textContent =
+        "Registration successful. Your account has been saved. Please log in.";
+
+      registrationForm.reset();
+
+    } catch (error) {
+      message.textContent = "Registration failed: " + error.message;
+    }
+  });
+}
+
 /* DISPLAY WHO IS CURRENTLY LOGGED IN */
 function updateLoggedInDisplay() {
   const ceoDisplay = document.getElementById("ceoLoggedInDisplay");
