@@ -2196,6 +2196,7 @@ function saveLoginSession() {
 
 function clearLoginSession() {
   localStorage.removeItem("wakaunduLoginSession");
+  sessionStorage.removeItem("wakaunduApiToken");
 }
 
 /* RESTORE LOGIN SESSION */
@@ -2252,7 +2253,8 @@ async function restoreLoginSession() {
       document.getElementById("memberDashboardContent").style.display = "block";
 
       updateReceivingDetails(customer);
-
+     await refreshMemberWallet();
+  
     } else if (session.role === "md") {
       currentRole = "md";
       currentCustomer = null;
