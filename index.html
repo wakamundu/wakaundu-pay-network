@@ -2352,6 +2352,13 @@ async function restoreLoginSession() {
 
 /* UPDATE RECEIVING DETAILS */
 function updateReceivingDetails(customer) {
+ 
+try {
+  await refreshMemberWallet();
+} catch (walletError) {
+  console.error("Wallet loading failed:", walletError);
+}
+ 
   document.getElementById("receiveAccountName").textContent =
     customer.name;
 
