@@ -2885,7 +2885,7 @@ document.getElementById("memberLogout").addEventListener("click", logoutUser);
 
 /* MEMBER LOGIN */
 document.getElementById("memberLoginForm")
-.addEventListener("submit", function(event) {
+.addEventListener("submit", async function(event) {
   event.preventDefault();
 
   const rawPhone =
@@ -2897,38 +2897,138 @@ document.getElementById("memberLoginForm")
   const result =
     document.getElementById("memberLoginMessage");
 
-  const customer = customers.find(item =>
-    item.phone === phone &&
-    item.pin === pin &&
-    item.status === "ACTIVE"
-  );
+  result.textContent = "Signing in. Please wait...";
 
-  if (!customer) {
-    result.textContent = "Incorrect phone number or PIN.";
-    return;
+  try {
+    const loginData = await apiRequest("/api/login", {
+      method: "POST",
+      body: JSON.stringify({ phone, pin })
+    });
+
+    if (!loginData.token) {
+      throw new Error("The server did not return a login token.");
+    }
+
+    sessionStorage.setItem(
+      "wakaunduApiToken",
+      loginData.token
+    );
+
+    const meData = await apiRequest("/api/me");
+    const member = meData.member || meData.user || meData;
+
+    if (!member.id && !member.member_id) {
+      throw new Error("Member details were not returned.");
+    }
+
+    const customer = {
+      id: member.id || member.member_id,
+      name: member.full_name || member.name,
+      phone: member.phone,
+      status: member.status,
+      profilePhoto: ""
+    };
+
+    currentRole = "member";
+    currentCustomer = customer;
+
+    saveLoginSession();
+
+    document.querySelectorAll(".panel").forEach(panel => {
+      panel.style.display = "none";
+    });
+
+    document.getElementById("publicPortal").style.display = "none";
+    document.getElementById("memberDashboardContent").style.display = "block";
+
+    updateLoggedInDisplay();
+    updateReceivingDetails(customer);
+
+    result.textContent = "";
+    this.reset();
+
+    renderBalance();
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+  } catch (error) {
+    sessionStorage.removeItem("wakaunduApiToken");
+    result.textContent = "Login failed: " + error.message;
   }
+});
 
-  currentRole = "member";
-  currentCustomer = customer;
+/* MEMBER LOGIN */
+document.getElementById("memberLoginForm")
+.addEventListener("submit", async function(event) {
+  event.preventDefault();
 
-  saveLoginSession();
+  const rawPhone =
+    document.getElementById("loginPhone").value.trim();
 
-  document.querySelectorAll(".panel").forEach(panel => {
-    panel.style.display = "none";
-  });
+  const phone = rawPhone.replace(/[\s()-]/g, "");
+  const pin = document.getElementById("loginPIN").value;
 
-  document.getElementById("publicPortal").style.display = "none";
-  document.getElementById("memberDashboardContent").style.display = "block";
+  const result =
+    document.getElementById("memberLoginMessage");
 
-  updateLoggedInDisplay();
-  updateReceivingDetails(customer);
+  result.textContent = "Signing in. Please wait...";
 
-  result.textContent = "";
-  this.reset();
+  try {
+    const loginData = await apiRequest("/api/login", {
+      method: "POST",
+      body: JSON.stringify({ phone, pin })
+    });
 
-  renderBalance();
+    if (!loginData.token) {
+      throw new Error("The server did not return a login token.");
+    }
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
+    sessionStorage.setItem(
+      "wakaunduApiToken",
+      loginData.token
+    );
+
+    const meData = await apiRequest("/api/me");
+    const member = meData.member || meData.user || meData;
+
+    if (!member.id && !member.member_id) {
+      throw new Error("Member details were not returned.");
+    }
+
+    const customer = {
+      id: member.id || member.member_id,
+      name: member.full_name || member.name,
+      phone: member.phone,
+      status: member.status,
+      profilePhoto: ""
+    };
+
+    currentRole = "member";
+    currentCustomer = customer;
+
+    saveLoginSession();
+
+    document.querySelectorAll(".panel").forEach(panel => {
+      panel.style.display = "none";
+    });
+
+    document.getElementById("publicPortal").style.display = "none";
+    document.getElementById("memberDashboardContent").style.display = "block";
+
+    updateLoggedInDisplay();
+    updateReceivingDetails(customer);
+
+    result.textContent = "";
+    this.reset();
+
+    renderBalance();
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+  } catch (error) {
+    sessionStorage.removeItem("wakaunduApiToken");
+    result.textContent = "Login failed: " + error.message;
+  }
 });
 
 /* HIDE PANELS AT START */
