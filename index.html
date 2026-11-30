@@ -1806,6 +1806,40 @@ function exportCentralReport(type) {
 (function(){
 
 const SUPPORT_PHONE = "";
+  
+const API_BASE = "https://wakaundupay-api.livntesy.workers.dev";
+
+async function apiRequest(path, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+
+  const token = sessionStorage.getItem("wakaunduApiToken");
+
+  if (token) {
+    headers.Authorization = "Bearer " + token;
+  }
+
+  const response = await fetch(API_BASE + path, {
+    ...options,
+    headers
+  });
+
+  let data = {};
+
+  try {
+    data = await response.json();
+  } catch (error) {}
+
+  if (!response.ok || data.success === false) {
+    throw new Error(
+      data.message || data.error || "Server request failed."
+    );
+  }
+
+  return data;
+}
 
 function getSaved(key, fallback) {
   try {
