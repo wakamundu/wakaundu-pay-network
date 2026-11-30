@@ -1902,13 +1902,22 @@ function getWallet() {
     return null;
   }
 
-  if (!wallets[walletId]) {
-    wallets[walletId] = {
-      available: 10000,
-      savings: 0,
-      locked: 0
-    };
-  }
+  
+if (!wallets[walletId]) {
+  wallets[walletId] = {
+    available: currentRole === "ceo" ? 10000 : 0,
+    savings: 0,
+    locked: 0
+  };
+}
+
+if (!wallets[walletId]) {
+  wallets[walletId] = {
+    available: currentRole === "ceo" ? 10000 : 0,
+    savings: 0,
+    locked: 0
+  };
+}
 
   // Support wallets created by earlier versions
   if (typeof wallets[walletId].available !== "number") {
