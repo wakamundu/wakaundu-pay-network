@@ -1831,11 +1831,13 @@ async function apiRequest(path, options = {}) {
   try {
     data = await response.json();
   } catch (error) {}
-
   
-if (response.status === 401) {
-  sessionStorage.removeItem("wakaunduApiToken");
-
+if (!response.ok || data.success === false) {
+  throw new Error(
+    data.message || data.error || "Server request failed."
+  );
+}
+  
   if (currentRole === "member") {
     clearLoginSession();
 
