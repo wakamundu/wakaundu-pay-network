@@ -1936,6 +1936,26 @@ if (!wallets[walletId]) {
   return wallets[walletId];
 }
 
+/* LOAD MEMBER WALLET FROM CLOUDFLARE D1 */
+async function refreshMemberWallet() {
+  if (currentRole !== "member" || !currentCustomer) {
+    return;
+  }
+
+  const data = await apiRequest("/api/wallet");
+  const wallet = data.wallet || data;
+
+  const walletId = "MEMBER_" + currentCustomer.id;
+
+  wallets[walletId] = {
+    available: Number(wallet.available_balance ?? wallet.available ?? 0),
+    savings: Number(wallet.savings_balance ?? wallet.savings ?? 0),
+    locked: Number(wallet.locked_balance ?? wallet.locked ?? 0)
+  };
+
+  save("wakaunduWallets", wallets);
+}
+
 async function createProfilePhoto(file) {
   if (!file) return "";
 
