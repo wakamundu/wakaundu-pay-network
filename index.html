@@ -2170,7 +2170,7 @@ function clearLoginSession() {
 }
 
 /* RESTORE LOGIN SESSION */
-function restoreLoginSession() {
+async function restoreLoginSession() {
   try {
     const session = JSON.parse(
       localStorage.getItem("wakaunduLoginSession") || "null"
@@ -2184,14 +2184,33 @@ function restoreLoginSession() {
       showRoleDashboard("ceo-dashboard");
 
     } else if (session.role === "member") {
-      const customer = customers.find(item =>
-        item.id === session.customerId
-      );
+      const token = sessionStorage.getItem("wakaunduApiToken");
 
-      if (!customer || customer.status !== "ACTIVE") {
+      if (!token) {
         clearLoginSession();
         return;
       }
+
+      const meData = await apiRequest("/api/me");
+      const member = meData.member || meData.user || meData;
+
+      if (!member.id && !member.member_id) {
+        throw new Error("Member details could not be restored.");
+      }
+
+      if (member.status !== "ACTIVE") {
+        sessionStorage.removeItem("wakaunduApiToken");
+        clearLoginSession();
+        return;
+      }
+
+      const customer = {
+        id: member.id || member.member_id,
+        name: member.full_name || member.name,
+        phone: member.phone,
+        status: member.status,
+        profilePhoto: ""
+      };
 
       currentRole = "member";
       currentCustomer = customer;
@@ -2216,11 +2235,88 @@ function restoreLoginSession() {
     }
 
     updateLoggedInDisplay();
-renderBalance();
-renderHistory();
+    renderBalance();
+    renderHistory();
 
   } catch (error) {
     console.error("Session restoration failed:", error);
+    sessionStorage.removeItem("wakaunduApiToken");
+    clearLoginSession();
+  }
+}
+
+/* RESTORE LOGIN SESSION */
+async function restoreLoginSession() {
+  try {
+    const session = JSON.parse(
+      localStorage.getItem("wakaunduLoginSession") || "null"
+    );
+
+    if (!session || !session.role) return;
+
+    if (session.role === "ceo") {
+      currentRole = "ceo";
+      currentCustomer = null;
+      showRoleDashboard("ceo-dashboard");
+
+    } else if (session.role === "member") {
+      const token = sessionStorage.getItem("wakaunduApiToken");
+
+      if (!token) {
+        clearLoginSession();
+        return;
+      }
+
+      const meData = await apiRequest("/api/me");
+      const member = meData.member || meData.user || meData;
+
+      if (!member.id && !member.member_id) {
+        throw new Error("Member details could not be restored.");
+      }
+
+      if (member.status !== "ACTIVE") {
+        sessionStorage.removeItem("wakaunduApiToken");
+        clearLoginSession();
+        return;
+      }
+
+      const customer = {
+        id: member.id || member.member_id,
+        name: member.full_name || member.name,
+        phone: member.phone,
+        status: member.status,
+        profilePhoto: ""
+      };
+
+      currentRole = "member";
+      currentCustomer = customer;
+
+      document.querySelectorAll(".panel").forEach(panel => {
+        panel.style.display = "none";
+      });
+
+      document.getElementById("publicPortal").style.display = "none";
+      document.getElementById("memberDashboardContent").style.display = "block";
+
+      updateReceivingDetails(customer);
+
+    } else if (session.role === "md") {
+      currentRole = "md";
+      currentCustomer = null;
+      showRoleDashboard("md-dashboard");
+
+    } else {
+      clearLoginSession();
+      return;
+    }
+
+    updateLoggedInDisplay();
+    renderBalance();
+    renderHistory();
+
+  } catch (error) {
+    console.error("Session restoration failed:", error);
+    sessionStorage.removeItem("wakaunduApiToken");
     clearLoginSession();
   }
 }
