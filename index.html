@@ -2594,13 +2594,6 @@ function renderHistory() {
   });
 }
 
-/* CEO AND MANAGING DIRECTOR DEMO LOGIN */
-const CEO_USERNAME = "ceo";
-const CEO_PASSWORD = "ChangeMe123!";
-
-const MD_USERNAME = "managingdirector";
-const MD_PASSWORD = "ChangeMD123!";
-
 /* CREATE MANAGING DIRECTOR DASHBOARD */
 const mdDashboard = document.createElement("section");
 mdDashboard.id = "md-dashboard";
@@ -2822,32 +2815,96 @@ function updateLoggedInDisplay() {
   memberDisplay.append(photo, details);
 }
 
-/* CEO ADMIN LOGIN */
-document.getElementById("adminLoginForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
+/* CEO ADMIN LOGIN — BACKEND AUTHENTICATION */
 
-  const username = document.getElementById("adminUsername").value.trim();
-  const password = document.getElementById("adminPassword").value;
-  const result = document.getElementById("adminLoginMessage");
+const adminLoginForm = document.getElementById("adminLoginForm");
 
-  if (username !== CEO_USERNAME || password !== CEO_PASSWORD) {
-    result.textContent = "Incorrect CEO/Admin username or password.";
-    return;
-  }
-currentRole = "ceo";
-currentCustomer = null;
+if (adminLoginForm) {
+  adminLoginForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-renderBalance();
-saveLoginSession();
-updateLoggedInDisplay();
+    const username = document
+      .getElementById("adminUsername")
+      .value.trim();
 
-  result.textContent = "";
-  this.reset();
+    const password = document
+      .getElementById("adminPassword")
+      .value;
 
-  showRoleDashboard("ceo-dashboard");
-  renderCEOPINResetRequests();
-});
+    const result = document.getElementById("adminLoginMessage");
+    const submitButton = this.querySelector(
+      'button[type="submit"]'
+    );
+
+    if (!username || !password) {
+      result.textContent = "Enter your CEO username and password.";
+      return;
+    }
+
+    if (submitButton) submitButton.disabled = true;
+
+    result.textContent = "Verifying CEO credentials...";
+
+    try {
+      // Remove any previous login token before authentication.
+      sessionStorage.removeItem("wakaunduApiToken");
+
+      const data = await apiRequest("/api/staff/login", {
+        method: "POST",
+        body: JSON.stringify({
+          role: "ceo",
+          username: username,
+          password: password
+        })
+      });
+
+      // Verify the response before granting CEO access.
+      if (
+        !data.success ||
+        !data.token ||
+        !data.staff ||
+        data.staff.role !== "ceo"
+      ) {
+        throw new Error(
+          "The server did not return a valid CEO session."
+        );
+      }
+
+      // Save the backend-issued authentication token.
+      sessionStorage.setItem(
+        "wakaunduApiToken",
+        data.token
+      );
+
+      currentRole = "ceo";
+      currentCustomer = null;
+
+      saveLoginSession();
+      updateLoggedInDisplay();
+
+      this.reset();
+      result.textContent = "";
+
+      showRoleDashboard("ceo-dashboard");
+
+      renderCEOPINResetRequests();
+
+    } catch (error) {
+      sessionStorage.removeItem("wakaunduApiToken");
+
+      currentRole = null;
+      currentCustomer = null;
+
+      clearLoginSession();
+
+      result.textContent =
+        "CEO login failed: " + error.message;
+
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+}
 
 /* MANAGING DIRECTOR LOGIN */
 document.getElementById("mdLoginForm")
