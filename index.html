@@ -2034,7 +2034,6 @@ async function createProfilePhoto(file) {
 
   return canvas.toDataURL("image/jpeg", 0.78);
 }
-
 /* CUSTOMER REGISTRATION */
 const registrationForm = document.getElementById("registrationForm");
 
@@ -2043,15 +2042,19 @@ if (registrationForm) {
     event.preventDefault();
 
     const fullName = document.getElementById("customerName").value.trim();
-    const phone = document.getElementById("customerPhone").value.trim();
+    const phone = document.getElementById("customerPhone").value.trim()
+      .replace(/[\s()-]/g, "");
     const idType = document.getElementById("customerIdType").value;
     const idNumber = document.getElementById("customerIdNumber").value.trim();
     const pin = document.getElementById("customerPIN").value;
     const confirmPIN = document.getElementById("confirmPIN").value;
     const message = document.getElementById("registrationMessage");
+    const submitButton = registrationForm.querySelector(
+      'button[type="submit"]'
+    );
 
-    if (pin !== confirmPIN) {
-      message.textContent = "PINs do not match.";
+    if (!fullName || !phone || !idType || !idNumber) {
+      message.textContent = "Please complete all required fields.";
       return;
     }
 
@@ -2060,7 +2063,13 @@ if (registrationForm) {
       return;
     }
 
-    message.textContent = "Registering your account. Please wait...";
+    if (pin !== confirmPIN) {
+      message.textContent = "PINs do not match.";
+      return;
+    }
+
+    if (submitButton) submitButton.disabled = true;
+    message.textContent = "Submitting registration. Please wait...";
 
     try {
       await apiRequest("/api/register", {
@@ -2075,16 +2084,19 @@ if (registrationForm) {
       });
 
       message.textContent =
-        "Registration successful. Your account has been saved. Please log in.";
+        "Registration submitted successfully. You can now try member login.";
 
       registrationForm.reset();
 
     } catch (error) {
-      message.textContent = "Registration failed: " + error.message;
+      message.textContent =
+        "Registration failed: " + error.message;
+
+    } finally {
+      if (submitButton) submitButton.disabled = false;
     }
   });
 }
-
 /* COMPACT BALANCE DISPLAY */
 function renderBalance() {
   const wallet = getWallet();
