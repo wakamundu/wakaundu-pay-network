@@ -5017,7 +5017,146 @@ function updateAdminMemberStatus() {
   }
 }
 
-/* RESTORE LOGIN AFTER ALL FUNCTIONS ARE READY */
+/* RESTORE LOGIN AFTER PAGE REFRESH */
+async function restoreLoginSession() {
+  const token = sessionStorage.getItem("wakaunduApiToken");
+  const savedText = localStorage.getItem("wakaunduLoginSession");
+
+  // No saved authenticated session: show the public portal.
+  if (!token || !savedText) {
+    currentRole = null;
+    currentCustomer = null;
+
+    const portal = document.getElementById("publicPortal");
+    const memberDashboard =
+      document.getElementById("memberDashboardContent");
+
+    if (portal) portal.style.display = "block";
+    if (memberDashboard) memberDashboard.style.display = "none";
+
+    updateLoggedInDisplay();
+    renderBalance();
+    renderHistory();
+    return;
+  }
+
+  try {
+    const saved = JSON.parse(savedText);
+
+    if (!saved || !["member", "ceo", "md"].includes(saved.role)) {
+      throw new Error("Saved login session is invalid.");
+    }
+
+    if (saved.role === "member") {
+      // Verify the member token with Cloudflare.
+      const meData = await apiRequest("/api/me");
+      const member = meData.member || meData.user || meData;
+
+      const memberId = member.id || member.member_id;
+
+      if (!memberId) {
+        throw new Error("Member account could not be verified.");
+      }
+
+      if (
+        member.status &&
+        String(member.status).toUpperCase() !== "ACTIVE"
+      ) {
+        throw new Error("Member account is not active.");
+      }
+
+      currentCustomer = {
+        id: memberId,
+        name: member.full_name || member.name || "Member",
+        phone: member.phone || "",
+        status: member.status || "ACTIVE",
+        profilePhoto: ""
+      };
+
+      currentRole = "member";
+
+      // Reload the authoritative wallet from Cloudflare.
+      await refreshMemberWallet();
+
+      currentChamaGroup = saved.chamaGroupId
+        ? chamaGroups.find(group =>
+            String(group.id) === String(saved.chamaGroupId)
+          ) || null
+        : null;
+
+      currentChamaMember = saved.chamaMemberId
+        ? chamaMembers.find(memberItem =>
+            String(memberItem.id) === String(saved.chamaMemberId)
+          ) || null
+        : null;
+
+      document.querySelectorAll(".panel").forEach(panel => {
+        panel.style.display = "none";
+      });
+
+      const portal = document.getElementById("publicPortal");
+      const dashboard =
+        document.getElementById("memberDashboardContent");
+
+      if (portal) portal.style.display = "none";
+      if (dashboard) dashboard.style.display = "block";
+
+      updateLoggedInDisplay();
+      updateReceivingDetails(currentCustomer);
+      renderBalance();
+      renderHistory();
+
+    } else if (saved.role === "ceo") {
+      // Verify the CEO token and role with Cloudflare.
+      await apiRequest("/api/ceo/monitoring");
+
+      currentRole = "ceo";
+      currentCustomer = null;
+
+      showRoleDashboard("ceo-dashboard");
+      updateLoggedInDisplay();
+      renderCEOPINResetRequests();
+
+    } else if (saved.role === "md") {
+      // Verify the MD token and role with Cloudflare.
+      await apiRequest("/api/md/monitoring");
+
+      currentRole = "md";
+      currentCustomer = null;
+
+      showRoleDashboard("md-dashboard");
+      updateLoggedInDisplay();
+    }
+
+    // Keep the saved session details in sync.
+    saveLoginSession();
+
+  } catch (error) {
+    console.error("Session restoration failed:", error);
+
+    clearLoginSession();
+
+    currentChamaGroup = null;
+    currentChamaMember = null;
+
+    document.querySelectorAll(".panel").forEach(panel => {
+      panel.style.display = "none";
+    });
+
+    const dashboard =
+      document.getElementById("memberDashboardContent");
+    const portal = document.getElementById("publicPortal");
+
+    if (dashboard) dashboard.style.display = "none";
+    if (portal) portal.style.display = "block";
+
+    updateLoggedInDisplay();
+    renderBalance();
+    renderHistory();
+  }
+}
+
+/* RUN SESSION RESTORATION AFTER FUNCTIONS ARE READY */
 restoreLoginSession();
 
 if (!currentRole) {
