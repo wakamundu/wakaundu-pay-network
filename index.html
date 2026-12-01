@@ -1809,6 +1809,7 @@ const SUPPORT_PHONE = "";
   
 const API_BASE = "https://wakaundupay-api.livntesy.workers.dev";
 
+
 async function apiRequest(path, options = {}) {
   const headers = {
     "Content-Type": "application/json",
@@ -1830,11 +1831,12 @@ async function apiRequest(path, options = {}) {
 
   try {
     data = await response.json();
-  } catch (error) {}
+  } catch (error) {
+    data = {};
+  }
 
-  
+  // Handle invalid or expired authentication.
   if (response.status === 401) {
-    // Backend rejected the current authentication token.
     clearLoginSession();
 
     document.querySelectorAll(".panel").forEach(panel => {
@@ -1858,29 +1860,18 @@ async function apiRequest(path, options = {}) {
     updateLoggedInDisplay();
 
     throw new Error(
-      "Your session has expired or is invalid. Please log in again."
+      data.message ||
+      data.error ||
+      "Invalid credentials or expired session. Please log in again."
     );
   }
 
-    if (currentRole === "member") {
-      clearLoginSession();
-      currentRole = null;
-      currentCustomer = null;
-
-      document.querySelectorAll(".panel").forEach(panel => {
-        panel.style.display = "none";
-      });
-
-      document.getElementById("memberDashboardContent").style.display = "none";
-      document.getElementById("publicPortal").style.display = "block";
-    }
-
-    throw new Error("Your session has expired. Please log in again.");
-  }
-
+  // Handle other server errors.
   if (!response.ok || data.success === false) {
     throw new Error(
-      data.message || data.error || "Server request failed."
+      data.message ||
+      data.error ||
+      "Server request failed. Please try again."
     );
   }
 
