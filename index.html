@@ -2065,26 +2065,6 @@ if (registrationForm) {
   });
 }
 
-/* DISPLAY WHO IS CURRENTLY LOGGED IN */
-function updateLoggedInDisplay() {
-  const ceoDisplay = document.getElementById("ceoLoggedInDisplay");
-  const mdDisplay = document.getElementById("mdLoggedInDisplay");
-
-  if (ceoDisplay) {
-    ceoDisplay.textContent =
-      currentRole === "ceo"
-        ? "Logged in as: CEO / Administrator"
-        : "Not logged in";
-  }
-
-  if (mdDisplay) {
-    mdDisplay.textContent =
-      currentRole === "md"
-        ? "Logged in as: Managing Director"
-        : "Not logged in";
-  }
-}
-
 /* COMPACT BALANCE DISPLAY */
 function renderBalance() {
   const wallet = getWallet();
