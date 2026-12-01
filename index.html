@@ -1832,8 +1832,35 @@ async function apiRequest(path, options = {}) {
     data = await response.json();
   } catch (error) {}
 
+  
   if (response.status === 401) {
-    sessionStorage.removeItem("wakaunduApiToken");
+    // Backend rejected the current authentication token.
+    clearLoginSession();
+
+    document.querySelectorAll(".panel").forEach(panel => {
+      panel.style.display = "none";
+    });
+
+    const memberDashboard =
+      document.getElementById("memberDashboardContent");
+
+    const publicPortal =
+      document.getElementById("publicPortal");
+
+    if (memberDashboard) {
+      memberDashboard.style.display = "none";
+    }
+
+    if (publicPortal) {
+      publicPortal.style.display = "block";
+    }
+
+    updateLoggedInDisplay();
+
+    throw new Error(
+      "Your session has expired or is invalid. Please log in again."
+    );
+  }
 
     if (currentRole === "member") {
       clearLoginSession();
