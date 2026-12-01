@@ -2065,56 +2065,6 @@ if (registrationForm) {
   });
 }
 
-/* CUSTOMER REGISTRATION */
-const registrationForm = document.getElementById("registrationForm");
-
-if (registrationForm) {
-  registrationForm.addEventListener("submit", async function(event) {
-    event.preventDefault();
-
-    const fullName = document.getElementById("customerName").value.trim();
-    const phone = document.getElementById("customerPhone").value.trim();
-    const idType = document.getElementById("customerIdType").value;
-    const idNumber = document.getElementById("customerIdNumber").value.trim();
-    const pin = document.getElementById("customerPIN").value;
-    const confirmPIN = document.getElementById("confirmPIN").value;
-    const message = document.getElementById("registrationMessage");
-
-    if (pin !== confirmPIN) {
-      message.textContent = "PINs do not match.";
-      return;
-    }
-
-    if (!/^\d{4}$/.test(pin)) {
-      message.textContent = "PIN must contain exactly 4 digits.";
-      return;
-    }
-
-    message.textContent = "Registering your account. Please wait...";
-
-    try {
-      await apiRequest("/api/register", {
-        method: "POST",
-        body: JSON.stringify({
-          fullName,
-          phone,
-          idType,
-          idNumber,
-          pin
-        })
-      });
-
-      message.textContent =
-        "Registration successful. Your account has been saved. Please log in.";
-
-      registrationForm.reset();
-
-    } catch (error) {
-      message.textContent = "Registration failed: " + error.message;
-    }
-  });
-}
-
 /* DISPLAY WHO IS CURRENTLY LOGGED IN */
 function updateLoggedInDisplay() {
   const ceoDisplay = document.getElementById("ceoLoggedInDisplay");
