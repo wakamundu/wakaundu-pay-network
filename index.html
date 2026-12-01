@@ -1928,7 +1928,7 @@ function recordChamaActivity(group) {
   if (!group) return;
   group.lastActivity = new Date().toISOString();
   save("wakaunduChamas", chamaGroups);
-}
+  }
 /* SEPARATE CEO AND MEMBER DEMO WALLETS */
 function getWallet() {
   let walletId;
@@ -1941,24 +1941,14 @@ function getWallet() {
     return null;
   }
 
-  
-if (!wallets[walletId]) {
-  wallets[walletId] = {
-    available: currentRole === "ceo" ? 10000 : 0,
-    savings: 0,
-    locked: 0
-  };
-}
+  if (!wallets[walletId]) {
+    wallets[walletId] = {
+      available: currentRole === "ceo" ? 10000 : 0,
+      savings: 0,
+      locked: 0
+    };
+  }
 
-if (!wallets[walletId]) {
-  wallets[walletId] = {
-    available: currentRole === "ceo" ? 10000 : 0,
-    savings: 0,
-    locked: 0
-  };
-}
-
-  // Support wallets created by earlier versions
   if (typeof wallets[walletId].available !== "number") {
     wallets[walletId].available = 0;
   }
@@ -1974,7 +1964,6 @@ if (!wallets[walletId]) {
   save("wakaunduWallets", wallets);
   return wallets[walletId];
 }
-
 /* LOAD MEMBER WALLET FROM CLOUDFLARE D1 */
 async function refreshMemberWallet() {
   if (currentRole !== "member" || !currentCustomer) {
