@@ -2219,10 +2219,11 @@ async function restoreLoginSession() {
 
       document.getElementById("publicPortal").style.display = "none";
       document.getElementById("memberDashboardContent").style.display = "block";
-
+      
       updateReceivingDetails(customer);
+      await refreshMemberWallet();
 
-    } else if (session.role === "md") {
+    } else if (session.role === "md") {   
       currentRole = "md";
       currentCustomer = null;
       showRoleDashboard("md-dashboard");
