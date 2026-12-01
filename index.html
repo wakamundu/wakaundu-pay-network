@@ -2925,39 +2925,67 @@ if (mdLoginForm) {
   });
 }
 
-/* LOGOUT FUNCTION */
+/* LOGOUT FUNCTION — CEO, MD AND MEMBER */
+
 function logoutUser() {
+  // Clear authentication and saved session.
   clearLoginSession();
-  
-transactionPINVerified = false;
-transactionPINAttempts = 0;
-transactionPINLocked = false;
-  
-  currentRole = null;
-currentCustomer = null;
 
-updateLoggedInDisplay();
+  transactionPINVerified = false;
+  transactionPINAttempts = 0;
+  transactionPINLocked = false;
 
-currentChamaGroup = null;
-currentChamaMember = null;
-  
+  currentChamaGroup = null;
+  currentChamaMember = null;
+
+  // Hide all dashboards and service panels.
   document.querySelectorAll(".panel").forEach(panel => {
     panel.style.display = "none";
   });
 
-  document.getElementById("memberDashboardContent").style.display = "none";
-  document.getElementById("publicPortal").style.display = "block";
+  const memberDashboard =
+    document.getElementById("memberDashboardContent");
 
-  document.getElementById("adminLoginForm").reset();
-  document.getElementById("mdLoginForm").reset();
-  document.getElementById("memberLoginForm").reset();
+  const publicPortal =
+    document.getElementById("publicPortal");
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (memberDashboard) {
+    memberDashboard.style.display = "none";
+  }
+
+  if (publicPortal) {
+    publicPortal.style.display = "block";
+  }
+
+  // Reset login forms safely.
+  [
+    "adminLoginForm",
+    "mdLoginForm",
+    "memberLoginForm"
+  ].forEach(id => {
+    const form = document.getElementById(id);
+    if (form) form.reset();
+  });
+
+  updateLoggedInDisplay();
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
 }
 
-document.getElementById("ceoLogout").addEventListener("click", logoutUser);
-document.getElementById("mdLogout").addEventListener("click", logoutUser);
-document.getElementById("memberLogout").addEventListener("click", logoutUser);
+/* CONNECT ALL LOGOUT BUTTONS */
+
+["ceoLogout", "mdLogout", "memberLogout"].forEach(id => {
+  const button = document.getElementById(id);
+
+  if (button) {
+    button.addEventListener("click", logoutUser);
+  } else {
+    console.error("Logout button not found:", id);
+  }
+});
 
 /* MEMBER LOGIN */
 document.getElementById("memberLoginForm")
