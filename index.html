@@ -2906,30 +2906,93 @@ if (adminLoginForm) {
   });
 }
 
-/* MANAGING DIRECTOR LOGIN */
-document.getElementById("mdLoginForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
+/* MANAGING DIRECTOR LOGIN — BACKEND AUTHENTICATION */
 
-  const username = document.getElementById("mdUsername").value.trim();
-  const password = document.getElementById("mdPassword").value;
-  const result = document.getElementById("mdLoginMessage");
+const mdLoginForm = document.getElementById("mdLoginForm");
 
-  if (username !== MD_USERNAME || password !== MD_PASSWORD) {
-    result.textContent = "Incorrect Managing Director username or password.";
-    return;
-  }
-currentRole = "md";
-currentCustomer = null;
+if (mdLoginForm) {
+  mdLoginForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-saveLoginSession();
-updateLoggedInDisplay();
-  
-  result.textContent = "";
-  this.reset();
+    const username = document
+      .getElementById("mdUsername")
+      .value.trim();
 
-  showRoleDashboard("md-dashboard");
-});
+    const password = document
+      .getElementById("mdPassword")
+      .value;
+
+    const result = document.getElementById("mdLoginMessage");
+    const submitButton = this.querySelector(
+      'button[type="submit"]'
+    );
+
+    if (!username || !password) {
+      result.textContent =
+        "Enter your Managing Director username and password.";
+      return;
+    }
+
+    if (submitButton) submitButton.disabled = true;
+
+    result.textContent =
+      "Verifying Managing Director credentials...";
+
+    try {
+      sessionStorage.removeItem("wakaunduApiToken");
+
+      const data = await apiRequest("/api/staff/login", {
+        method: "POST",
+        body: JSON.stringify({
+          role: "md",
+          username: username,
+          password: password
+        })
+      });
+
+      if (
+        !data.success ||
+        !data.token ||
+        !data.staff ||
+        data.staff.role !== "md"
+      ) {
+        throw new Error(
+          "The server did not return a valid MD session."
+        );
+      }
+
+      sessionStorage.setItem(
+        "wakaunduApiToken",
+        data.token
+      );
+
+      currentRole = "md";
+      currentCustomer = null;
+
+      saveLoginSession();
+      updateLoggedInDisplay();
+
+      this.reset();
+      result.textContent = "";
+
+      showRoleDashboard("md-dashboard");
+
+    } catch (error) {
+      sessionStorage.removeItem("wakaunduApiToken");
+
+      currentRole = null;
+      currentCustomer = null;
+
+      clearLoginSession();
+
+      result.textContent =
+        "Managing Director login failed: " + error.message;
+
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+}
 
 /* LOGOUT FUNCTION */
 function logoutUser() {
