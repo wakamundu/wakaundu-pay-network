@@ -4135,55 +4135,6 @@ if (!verifyTransactionPIN("Chama Contribution")) return;
     document.getElementById("contributionAmount").value
   );
 
-  if (
-    currentChamaMember.role !== "Chairperson" &&
-    currentChamaMember.role !== "Treasurer"
-  ) {
-    result.textContent =
-      "Only the Chairperson or Treasurer can record contributions.";
-    return;
-  }
-
-  const member = chamaMembers.find(item =>
-    item.id === memberId &&
-    item.groupId === currentChamaGroup.id &&
-    item.status === "ACTIVE"
-  );
-
-  if (!member || !Number.isFinite(amount) || amount <= 0) {
-    result.textContent = "Select an active member and enter a valid amount.";
-    return;
-  }
-
-  const contribution = {
-    id: "CON" + Date.now(),
-    groupId: currentChamaGroup.id,
-    groupName: currentChamaGroup.name,
-    memberId: member.id,
-    memberName: member.name,
-    amount,
-    recordedBy: currentChamaMember.name,
-    date: new Date().toISOString(),
-    status: "DEMO RECORDED"
-  };
-
-  chamaContributions.push(contribution);
-
-  if (!save("wakaunduChamaContributions", chamaContributions)) {
-    chamaContributions.pop();
-    result.textContent = "Could not save contribution.";
-    return;
-  }
-
-  result.textContent =
-    "Demo contribution of KSh " +
-    amount.toLocaleString("en-KE") +
-    " recorded for " + member.name + ".";
-
-  this.reset();
-  renderChamaDashboard();
-});
-
 /* CHAMA CONTRIBUTIONS — SERVER-RECORDED ONLY */
 
 document.getElementById("chamaContributionForm")
