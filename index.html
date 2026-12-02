@@ -1929,13 +1929,18 @@ function recordChamaActivity(group) {
   group.lastActivity = new Date().toISOString();
   save("wakaunduChamas", chamaGroups);
   }
-/* SEPARATE CEO AND MEMBER DEMO WALLETS */
+
+/* WAKauNduPAY — AUTHORITATIVE WALLET HANDLING
+   Server balances are authoritative for members.
+   No fabricated starting balances or browser-side credits.
+*/
+
 function getWallet() {
   let walletId;
 
   if (currentRole === "ceo") {
     walletId = "CEO";
-  } else if (currentCustomer) {
+  } else if (currentRole === "member" && currentCustomer) {
     walletId = "MEMBER_" + currentCustomer.id;
   } else {
     return null;
@@ -1943,47 +1948,169 @@ function getWallet() {
 
   if (!wallets[walletId]) {
     wallets[walletId] = {
-      available: currentRole === "ceo" ? 10000 : 0,
+      available: 0,
       savings: 0,
       locked: 0
     };
   }
 
-  if (typeof wallets[walletId].available !== "number") {
-    wallets[walletId].available = 0;
-  }
+  const wallet = wallets[walletId];
 
-  if (typeof wallets[walletId].savings !== "number") {
-    wallets[walletId].savings = 0;
-  }
+  wallet.available = Number(wallet.available) || 0;
+  wallet.savings = Number(wallet.savings) || 0;
+  wallet.locked = Number(wallet.locked) || 0;
 
-  if (typeof wallets[walletId].locked !== "number") {
-    wallets[walletId].locked = 0;
-  }
-
-  save("wakaunduWallets", wallets);
-  return wallets[walletId];
+  return wallet;
 }
-/* LOAD MEMBER WALLET FROM CLOUDFLARE D1 */
+
+/* LOAD THE AUTHENTICATED MEMBER WALLET FROM CLOUDFLARE */
 async function refreshMemberWallet() {
   if (currentRole !== "member" || !currentCustomer) {
-    return;
+    return false;
   }
 
-  const data = await apiRequest("/api/wallet");
-  const wallet = data.wallet || data;
+  try {
+    const data = await apiRequest("/api/wallet");
 
-  const walletId = "MEMBER_" + currentCustomer.id;
+    if (!data || data.success !== true || !data.wallet) {
+      throw new Error(
+        data?.message || "Cloudflare did not return a valid wallet."
+      );
+    }
 
-  wallets[walletId] = {
-    available: Number(wallet.available_balance ?? wallet.available ?? 0),
-    savings: Number(wallet.savings_balance ?? wallet.savings ?? 0),
-    locked: Number(wallet.locked_balance ?? wallet.locked ?? 0)
-  };
+    const serverWallet = data.wallet;
+    const walletId = "MEMBER_" + currentCustomer.id;
 
-  save("wakaunduWallets", wallets);
+    wallets[walletId] = {
+      available: Number(
+        serverWallet.availableBalance ??
+        serverWallet.available_balance ??
+        serverWallet.available ??
+        0
+      ),
+      savings: Number(
+        serverWallet.savingsBalance ??
+        serverWallet.savings_balance ??
+        serverWallet.savings ??
+        0
+      ),
+      locked: Number(
+        serverWallet.lockedBalance ??
+        serverWallet.locked_balance ??
+        serverWallet.locked ??
+        0
+      )
+    };
+
+    save("wakaunduWallets", wallets);
+
+    renderBalance();
+
+    return true;
+
+  } catch (error) {
+    console.error("Server wallet loading failed:", error);
+
+    const balance = document.getElementById("accountBalance");
+
+    if (balance) {
+      balance.textContent = "Balance unavailable";
+    }
+
+    return false;
+  }
 }
 
+/* WAKauNduPAY — AUTHORITATIVE WALLET HANDLING
+   Server balances are authoritative for members.
+   No fabricated starting balances or browser-side credits.
+*/
+
+function getWallet() {
+  let walletId;
+
+  if (currentRole === "ceo") {
+    walletId = "CEO";
+  } else if (currentRole === "member" && currentCustomer) {
+    walletId = "MEMBER_" + currentCustomer.id;
+  } else {
+    return null;
+  }
+
+  if (!wallets[walletId]) {
+    wallets[walletId] = {
+      available: 0,
+      savings: 0,
+      locked: 0
+    };
+  }
+
+  const wallet = wallets[walletId];
+
+  wallet.available = Number(wallet.available) || 0;
+  wallet.savings = Number(wallet.savings) || 0;
+  wallet.locked = Number(wallet.locked) || 0;
+
+  return wallet;
+}
+
+/* LOAD THE AUTHENTICATED MEMBER WALLET FROM CLOUDFLARE */
+async function refreshMemberWallet() {
+  if (currentRole !== "member" || !currentCustomer) {
+    return false;
+  }
+
+  try {
+    const data = await apiRequest("/api/wallet");
+
+    if (!data || data.success !== true || !data.wallet) {
+      throw new Error(
+        data?.message || "Cloudflare did not return a valid wallet."
+      );
+    }
+
+    const serverWallet = data.wallet;
+    const walletId = "MEMBER_" + currentCustomer.id;
+
+    wallets[walletId] = {
+      available: Number(
+        serverWallet.availableBalance ??
+        serverWallet.available_balance ??
+        serverWallet.available ??
+        0
+      ),
+      savings: Number(
+        serverWallet.savingsBalance ??
+        serverWallet.savings_balance ??
+        serverWallet.savings ??
+        0
+      ),
+      locked: Number(
+        serverWallet.lockedBalance ??
+        serverWallet.locked_balance ??
+        serverWallet.locked ??
+        0
+      )
+    };
+
+    save("wakaunduWallets", wallets);
+
+    renderBalance();
+
+    return true;
+
+  } catch (error) {
+    console.error("Server wallet loading failed:", error);
+
+    const balance = document.getElementById("accountBalance");
+
+    if (balance) {
+      balance.textContent = "Balance unavailable";
+    }
+
+    return false;
+  }
+}
 async function createProfilePhoto(file) {
   if (!file) return "";
 
