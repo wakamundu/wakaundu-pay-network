@@ -4115,26 +4115,6 @@ function renderChamaDashboard() {
 
   renderChamaContributionHistory();
 }
-
-/* RECORD GROUP CONTRIBUTIONS */
-document.getElementById("chamaContributionForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
-
-  if (!this.reportValidity() || !currentChamaGroup) return;
-  if (!currentCustomer || currentRole !== "member") {
-  alert("Please log in as a WakaunduPay member.");
-  return;
-}
-
-if (!verifyTransactionPIN("Chama Contribution")) return;
-
-  const result = document.getElementById("chamaContributionMessage");
-  const memberId = document.getElementById("contributionMember").value;
-  const amount = Number(
-    document.getElementById("contributionAmount").value
-  );
-
 /* CHAMA CONTRIBUTIONS — SERVER-RECORDED ONLY */
 
 document.getElementById("chamaContributionForm")
