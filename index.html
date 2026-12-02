@@ -2542,97 +2542,6 @@ async function renderHistory() {
   } else {
     return false;
   }
-
-  const reference = "TX" + Date.now();
-
-  const transaction = {
-    id: reference,
-    service: service,
-    amount: value,
-
-    ownerRole: currentRole,
-    ownerId: currentRole === "ceo" ? "CEO" : currentCustomer.id,
-    ownerPhone: currentRole === "member" ? currentCustomer.phone : "",
-    ownerName: currentRole === "ceo" ? "CEO" : currentCustomer.name,
-
-    recipientName: recipient
-      ? recipient.name
-      : String(details.recipientName || ""),
-
-    recipientPhone: recipient
-      ? recipient.phone
-      : String(details.recipientPhone || ""),
-
-    recipientId: recipient ? recipient.id : "",
-
-    withdrawalDestination:
-      String(details.withdrawalDestination || ""),
-
-    depositSource:
-      String(details.depositSource || ""),
-
-    date: new Date().toISOString(),
-    status: "DEMO RECORDED",
-
-    balanceAfter: wallet.available,
-
-    recipientBalanceAfter: recipientWallet
-      ? recipientWallet.available
-      : null,
-
-    savingsAfter: wallet.savings,
-    lockedAfter: wallet.locked
-  };
-
-  transactions.push(transaction);
-
-  // Save both wallets together
-  if (!save("wakaunduWallets", wallets)) {
-    wallet.available = oldAvailable;
-    wallet.savings = oldSavings;
-    wallet.locked = oldLocked;
-
-    if (recipientWallet) {
-      recipientWallet.available = oldRecipientAvailable;
-    }
-
-    transactions.pop();
-    return false;
-  }
-
-  // Save transaction history
-  if (!save("wakaunduTransactions", transactions)) {
-    wallet.available = oldAvailable;
-    wallet.savings = oldSavings;
-    wallet.locked = oldLocked;
-
-    if (recipientWallet) {
-      recipientWallet.available = oldRecipientAvailable;
-    }
-
-    if (recipientWalletId && !recipientWalletPreviouslyExisted) {
-      delete wallets[recipientWalletId];
-    }
-
-    transactions.pop();
-    save("wakaunduWallets", wallets);
-    return false;
-  }
-
-  renderBalance();
-  renderHistory();
-
-  return true;
-}
-
-function renderHistory() {
-  const list = document.getElementById("transactionList");
-  if (!list) return;
-
-  list.replaceChildren();
-
-  let records = [];
-
   // MD HISTORY MUST COME FROM CLOUDFLARE ONLY
   if (currentRole === "md") {
     list.textContent =
@@ -4452,136 +4361,201 @@ if (verifyButton) {
   });
 }
 
-/* WAKauNduPAY MEMBER PIN SECURITY + BANKING TRANSACTIONS */
+/* WAKauNduPAY — SERVER-VERIFIED TRANSACTION PIN */
 
 function verifyTransactionPIN(service) {
-  if (currentRole === "ceo") return true;
-
   if (currentRole !== "member" || !currentCustomer) {
     alert("Please log in as a member first.");
-    return false;
+    return null;
   }
 
-  if (transactionPINLocked) {
-    alert("Transactions are locked. Please reset your PIN while logged in.");
-    return false;
+  if (!sessionStorage.getItem("wakaunduApiToken")) {
+    alert("Your secure session has expired. Please log in again.");
+    return null;
   }
 
-  const enteredPIN = prompt(
-    "Enter your 4-digit WakaunduPay PIN to confirm " + service + ":"
+  const pin = prompt(
+    "Enter your four-digit transaction PIN to confirm " + service + ":"
   );
 
-  if (enteredPIN === null) return false;
+  if (pin === null) return null;
 
-  if (enteredPIN !== String(currentCustomer.pin)) {
-    transactionPINAttempts++;
-
-    if (transactionPINAttempts >= 3) {
-      transactionPINLocked = true;
-      alert("Three incorrect attempts. Transactions are locked. Reset your PIN while logged in.");
-    } else {
-      alert("Incorrect PIN. Attempts remaining: " +
-        (3 - transactionPINAttempts));
-    }
-
-    return false;
+  if (!/^\d{4}$/.test(pin)) {
+    alert("Your transaction PIN must contain exactly four digits.");
+    return null;
   }
 
-  transactionPINAttempts = 0;
-  return true;
+  return pin;
 }
 
-/* BANKING FORMS — VERIFY PIN AND RECORD MONEY FLOW */
+
+/* BANKING FORMS — SERVER PROCESSING ONLY */
 
 document.querySelectorAll("form[data-demo-form]").forEach(form => {
-  form.addEventListener("submit", function(event) {
+  form.addEventListener("submit", async function(event) {
     event.preventDefault();
 
     if (!this.reportValidity()) return;
 
-    if (currentRole !== "member" && currentRole !== "ceo") {
-      alert("Please log in first.");
+    if (currentRole !== "member" || !currentCustomer) {
+      alert("Please log in with an active member account.");
       return;
     }
 
     const service = this.dataset.service || "Banking transaction";
-
-    if (!verifyTransactionPIN(service)) return;
+    const action = service.toLowerCase();
 
     const amountField = this.querySelector('input[type="number"]');
     const amount = amountField ? Number(amountField.value) : NaN;
+
     const result = this.parentElement.querySelector(".result");
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      if (result) result.textContent = "Enter a valid amount.";
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      if (result) result.textContent = "Enter a valid whole KSh amount.";
       return;
     }
 
-    // Capture destination details before saving the transaction
-    const details = {};
-    const action = service.toLowerCase();
+    const pin = verifyTransactionPIN(service);
+    if (!pin) return;
+
+    const details = { pin };
+
+    const controls = Array.from(
+      this.querySelectorAll("input, select, textarea")
+    );
+
+    const selects = controls.filter(
+      item => item.tagName === "SELECT"
+    );
+
+    const textInputs = controls.filter(
+      item =>
+        item.tagName === "INPUT" &&
+        item.type !== "number" &&
+        item.type !== "hidden"
+    );
 
     if (action.includes("send")) {
-      const nameField =
-        this.querySelector("#sendRecipientName");
-      const phoneField =
-        this.querySelector("#sendRecipientPhone");
+      details.recipientName =
+        document.getElementById("sendRecipientName")?.value.trim() || "";
 
-      if (!nameField || !phoneField) {
-        alert("Recipient name and phone fields are missing.");
+      details.recipientPhone =
+        document.getElementById("sendRecipientPhone")?.value.trim() || "";
+    }
+
+    if (action.includes("airtime")) {
+      details.network = selects[0]?.value.trim() || "";
+      details.destination = textInputs[0]?.value.trim() || "";
+
+      if (!details.network || !details.destination) {
+        if (result) result.textContent =
+          "Select the network and enter the phone number.";
         return;
       }
+    }
 
-      details.recipientName = nameField.value.trim();
-      details.recipientPhone = phoneField.value.trim();
+    if (action.includes("bill")) {
+      details.billType = selects[0]?.value.trim() || "";
+      details.accountReference = textInputs[0]?.value.trim() || "";
 
-      if (!details.recipientName || !details.recipientPhone) {
-        alert("Enter the recipient's name and phone number.");
+      if (!details.billType || !details.accountReference) {
+        if (result) result.textContent =
+          "Select the bill type and enter its account reference.";
+        return;
+      }
+    }
+
+    if (action.includes("merchant")) {
+      details.destination = textInputs[0]?.value.trim() || "";
+
+      if (!details.destination) {
+        if (result) result.textContent =
+          "Enter the merchant Till or Paybill number.";
         return;
       }
     }
 
     if (action.includes("withdraw")) {
-      const destinationField =
-        this.querySelector("#withdrawDestination") ||
-        this.querySelector('input:not([type="number"])');
+      details.destination =
+        document.getElementById("withdrawDestination")?.value.trim() ||
+        textInputs[0]?.value.trim() || "";
 
-      details.withdrawalDestination =
-        destinationField ? destinationField.value.trim() : "";
-
-      if (!details.withdrawalDestination) {
-        alert("Enter the withdrawal destination.");
+      if (!details.destination) {
+        if (result) result.textContent =
+          "Enter the withdrawal destination.";
         return;
       }
     }
+
     if (action.includes("deposit")) {
-      const channelField = this.querySelector("select");
+      details.source = selects[0]?.value.trim() || "";
 
-      details.depositSource =
-        channelField ? channelField.value.trim() : "";
-
-      if (!details.depositSource) {
-        alert("Select the deposit channel.");
+      if (!details.source) {
+        if (result) result.textContent =
+          "Select the deposit channel.";
         return;
       }
     }
-    if (!addTransaction(service, amount, details)) {
+
+    if (action.includes("global transfer")) {
+      details.recipientName = textInputs[0]?.value.trim() || "";
+      details.recipientPhone = textInputs[1]?.value.trim() || "";
+      details.country = selects[0]?.value.trim() || "";
+
+      if (
+        !details.recipientName ||
+        !details.recipientPhone ||
+        !details.country
+      ) {
+        if (result) result.textContent =
+          "Complete the recipient name, phone and destination country.";
+        return;
+      }
+    }
+
+    const submitButton = this.querySelector(
+      'button[type="submit"], button:not([type])'
+    );
+
+    const originalButtonText = submitButton
+      ? submitButton.textContent
+      : "";
+
+    try {
+      if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = "Processing securely...";
+      }
+
+      if (result) result.textContent =
+        "Submitting to WakaunduPay server. Please wait...";
+
+      const response = await addTransaction(service, amount, details);
+
       if (result) {
         result.textContent =
-          "Transaction failed. Check your available demo balance.";
+          (response.message || service + " submitted successfully.") +
+          (response.reference ? " Reference: " + response.reference : "");
       }
-      return;
-    }
 
-    if (result) {
-      result.textContent =
-        service + " recorded in demo mode. No real money was moved.";
-    }
+      this.reset();
 
-    this.reset();
+    } catch (error) {
+      if (result) {
+        result.textContent =
+          error.message || "Transaction was not confirmed by the server.";
+      } else {
+        alert(error.message || "Transaction was not confirmed.");
+      }
+
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = originalButtonText;
+      }
+    }
   });
-});
-
+});        
 /* MEMBER PIN RECOVERY / RESET */
 
 const resetPINButton = document.getElementById("resetMemberPIN");
