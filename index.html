@@ -5156,6 +5156,240 @@ async function restoreLoginSession() {
   }
 }
 
+/* ==========================================
+   MANAGING DIRECTOR — LIVE SERVER MONITORING
+   READ-ONLY ACCESS
+========================================== */
+
+async function loadMDMonitoring() {
+  if (currentRole !== "md") return;
+
+  const bankingPanel =
+    document.getElementById("international-banking");
+
+  const historyList =
+    document.getElementById("transactionList");
+
+  if (!bankingPanel || !historyList) return;
+
+  let container =
+    document.getElementById("mdServerMonitoring");
+
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "mdServerMonitoring";
+
+    container.style.cssText =
+      "background:#071b2e;color:white;" +
+      "border:1px solid #d6ad45;border-radius:10px;" +
+      "padding:10px;margin:12px 0;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "LIVE BANKING MONITORING";
+    heading.style.color = "#d6ad45";
+
+    const status = document.createElement("p");
+    status.id = "mdMonitoringStatus";
+    status.textContent = "Waiting for server data...";
+
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.dataset.mdMonitoringRefresh = "true";
+    refresh.textContent = "↻ REFRESH MONITORING";
+
+    const stats = document.createElement("div");
+    stats.id = "mdMonitoringStats";
+    stats.style.cssText =
+      "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));" +
+      "gap:7px;margin:10px 0;";
+
+    const summary = document.createElement("div");
+    summary.id = "mdMonitoringTransactions";
+
+    container.append(heading, status, refresh, stats, summary);
+
+    const backButton =
+      bankingPanel.querySelector("button.back[data-home]");
+
+    bankingPanel.insertBefore(container, backButton);
+  }
+
+  const statusElement =
+    document.getElementById("mdMonitoringStatus");
+
+  const statsElement =
+    document.getElementById("mdMonitoringStats");
+
+  const summaryElement =
+    document.getElementById("mdMonitoringTransactions");
+
+  statusElement.textContent = "Loading verified server records...";
+
+  try {
+    const response =
+      await apiRequest("/api/md/monitoring");
+
+    const monitoring = response.monitoring;
+
+    if (!monitoring) {
+      throw new Error("Monitoring data was not returned by the server.");
+    }
+
+    const members = monitoring.members || {};
+    const wallets = monitoring.wallet_totals || {};
+    const summaries = monitoring.transaction_summary || [];
+    const records = monitoring.recent_transactions || [];
+
+    const money = value =>
+      "KSh " + Number(value || 0).toLocaleString("en-KE", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+
+    const makeStat = (label, value) => {
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "background:#123f69;border:1px solid #c69a36;" +
+        "border-radius:8px;padding:9px;overflow-wrap:anywhere;";
+
+      const title = document.createElement("small");
+      title.textContent = label;
+
+      const amount = document.createElement("strong");
+      amount.textContent = value;
+      amount.style.cssText =
+        "display:block;color:#f3c64e;font-size:14px;margin-top:5px;";
+
+      card.append(title, amount);
+      return card;
+    };
+
+    statsElement.replaceChildren(
+      makeStat("Total Members", members.total_members),
+      makeStat("Active Members", members.active_members),
+      makeStat("Inactive Members", members.inactive_members),
+      makeStat("Available Wallets", money(wallets.total_available)),
+      makeStat("Total Savings", money(wallets.total_savings)),
+      makeStat("Locked Savings", money(wallets.total_locked))
+    );
+
+    summaryElement.replaceChildren();
+
+    const summaryHeading = document.createElement("h4");
+    summaryHeading.textContent = "TRANSACTION SUMMARY";
+    summaryHeading.style.color = "#d6ad45";
+    summaryElement.appendChild(summaryHeading);
+
+    if (!summaries.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "No server transaction summaries recorded.";
+      summaryElement.appendChild(empty);
+    }
+
+    summaries.forEach(item => {
+      const row = document.createElement("div");
+
+      row.style.cssText =
+        "padding:7px;margin:5px 0;background:#123f69;" +
+        "border-radius:7px;font-size:12px;";
+
+      row.textContent =
+        String(item.transaction_type || "Transaction") +
+        " | " + String(item.status || "Unknown status") +
+        " | Count: " + Number(item.transaction_count || 0) +
+        " | Total: " + money(item.total_amount);
+
+      summaryElement.appendChild(row);
+    });
+
+    /* DISPLAY SERVER TRANSACTIONS IN HISTORY */
+
+    historyList.replaceChildren();
+
+    if (!records.length) {
+      historyList.textContent =
+        "No server-recorded transactions are available.";
+    }
+
+    records.forEach(item => {
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "background:#123f69;padding:12px;margin:9px 0;" +
+        "border:1px solid #c69a36;border-radius:9px;" +
+        "font-size:12px;overflow-wrap:anywhere;";
+
+      const heading = document.createElement("strong");
+      heading.textContent =
+        String(item.transaction_type || "TRANSACTION").toUpperCase();
+
+      const details = [
+        "Reference: " + (item.reference || "Not recorded"),
+        "Sender: " + (item.sender_name || "Not recorded") +
+          " (" + (item.sender_phone || "No phone") + ")",
+        "Recipient: " + (item.recipient_name || "Not recorded") +
+          " (" + (item.recipient_phone || "No phone") + ")",
+        "Source: " + (item.source || "Not recorded"),
+        "Destination: " + (item.destination || "Not recorded"),
+        "Amount: " + money(item.amount),
+        "Status: " + (item.status || "Unknown"),
+        "Date: " + (
+          item.created_at
+            ? new Date(item.created_at).toLocaleString("en-KE")
+            : "Not recorded"
+        )
+      ];
+
+      card.appendChild(heading);
+
+      details.forEach(detail => {
+        const line = document.createElement("p");
+        line.textContent = detail;
+        line.style.margin = "5px 0";
+        card.appendChild(line);
+      });
+
+      historyList.appendChild(card);
+    });
+
+    statusElement.textContent =
+      "Monitoring updated successfully from Cloudflare D1.";
+
+  } catch (error) {
+    console.error("MD monitoring error:", error);
+
+    statusElement.textContent =
+      "Monitoring could not be loaded: " +
+      (error.message || "Server connection failed.");
+  }
+}
+
+/* LOAD MONITORING WHEN MD OPENS BANKING OR HISTORY */
+
+document.addEventListener("click", function(event) {
+  const refreshButton =
+    event.target.closest("[data-md-monitoring-refresh]");
+
+  if (refreshButton) {
+    loadMDMonitoring();
+    return;
+  }
+
+  const openButton = event.target.closest("[data-open]");
+
+  if (!openButton) return;
+
+  const target = openButton.dataset.open;
+
+  if (
+    currentRole === "md" &&
+    (target === "history" || target === "international-banking")
+  ) {
+    loadMDMonitoring();
+  }
+});
+
 /* RUN SESSION RESTORATION AFTER FUNCTIONS ARE READY */
 restoreLoginSession();
 
