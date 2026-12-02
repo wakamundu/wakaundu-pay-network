@@ -2313,88 +2313,205 @@ function updateReceivingDetails(customer) {
     "Registered phone: " + customer.phone;
 }
 
-function addTransaction(service, amount, details = {}) {
+/* WAKauNduPAY — SERVER-VERIFIED TRANSACTIONS AND HISTORY */
+
+async function addTransaction(service, amount, details = {}) {
   const value = Number(amount);
 
-  if (!Number.isFinite(value) || value <= 0) return false;
-  if (currentRole !== "ceo" && currentRole !== "member") return false;
-
-  const wallet = getWallet();
-  if (!wallet) return false;
-
-  const action = String(service).toLowerCase();
-
-  const isDeposit = action.includes("deposit");
-  const isLocked = action.includes("locked");
-  const isSavings = !isLocked && action.includes("saving");
-  const isMemberSend = action.includes("send");
-
-  const isOutgoing =
-    isMemberSend ||
-    action.includes("transfer") ||
-    action.includes("withdraw") ||
-    action.includes("bill") ||
-    action.includes("merchant") ||
-    action.includes("goods") ||
-    action.includes("airtime") ||
-    action.includes("credit") ||
-    action.includes("chama contribution");
-
-  if ((isOutgoing || isSavings || isLocked) &&
-      wallet.available < value) {
-    return false;
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error("Enter a valid whole KSh amount.");
   }
 
-  // Find the registered recipient for Send Money
-  let recipient = null;
-  let recipientWallet = null;
-  let recipientWalletId = null;
+  if (currentRole !== "member" || !currentCustomer) {
+    throw new Error("Please log in with an active member account.");
+  }
 
-  if (isMemberSend) {
-    const enteredPhone = String(details.recipientPhone || "")
-      .replace(/\D/g, "");
+  if (!sessionStorage.getItem("wakaunduApiToken")) {
+    throw new Error("Your secure session has expired. Please log in again.");
+  }
 
-    if (!enteredPhone) return false;
+  const payload = {
+    transactionType: String(service || "").trim(),
+    amount: value,
+    pin: String(details.pin || ""),
+    recipientName: String(details.recipientName || "").trim(),
+    recipientPhone: String(details.recipientPhone || "").trim(),
+    destination: String(details.destination || "").trim(),
+    source: String(details.source || "").trim(),
+    network: String(details.network || "").trim(),
+    billType: String(details.billType || "").trim(),
+    accountReference: String(details.accountReference || "").trim(),
+    country: String(details.country || "").trim(),
+    chamaId: String(details.chamaId || "").trim(),
+    contributionMemberId: String(details.contributionMemberId || "").trim()
+  };
 
-    recipient = customers.find(member =>
-      String(member.phone || "").replace(/\D/g, "") === enteredPhone &&
-      member.status === "ACTIVE"
+  if (!/^\d{4}$/.test(payload.pin)) {
+    throw new Error("A valid four-digit transaction PIN is required.");
+  }
+
+  const action = payload.transactionType.toLowerCase();
+
+  if (action.includes("send")) {
+    if (!payload.recipientName || !payload.recipientPhone) {
+      throw new Error("Enter the recipient's name and phone number.");
+    }
+  }
+
+  if (action.includes("withdraw") && !payload.destination) {
+    throw new Error("Enter the withdrawal destination.");
+  }
+
+  let endpoint = "/api/transactions";
+
+  if (action.includes("deposit")) {
+    endpoint = "/api/deposits/request";
+    payload.channel = payload.source;
+    delete payload.source;
+  }
+
+  const response = await apiRequest(endpoint, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+
+  if (!response || response.success !== true) {
+    throw new Error(
+      response?.message || "The server did not confirm this transaction."
     );
-
-    if (!recipient) {
-      alert("Recipient is not registered or is not active.");
-      return false;
-    }
-
-    if (currentRole === "member" &&
-        recipient.id === currentCustomer.id) {
-      alert("You cannot send money to your own account.");
-      return false;
-    }
-
-    recipientWalletId = "MEMBER_" + recipient.id;
-
-    if (!wallets[recipientWalletId]) {
-      wallets[recipientWalletId] = {
-        available: 10000,
-        savings: 0,
-        locked: 0
-      };
-    }
-
-    recipientWallet = wallets[recipientWalletId];
-
-    if (typeof recipientWallet.available !== "number") {
-      recipientWallet.available = 0;
-    }
-    if (typeof recipientWallet.savings !== "number") {
-      recipientWallet.savings = 0;
-    }
-    if (typeof recipientWallet.locked !== "number") {
-      recipientWallet.locked = 0;
-    }
   }
 
+  await refreshMemberWallet();
+  await renderHistory();
+
+  return response;
+}
+
+
+/* TRANSACTION HISTORY — CLOUDFLARE RECORDS ONLY */
+
+async function renderHistory() {
+  const list = document.getElementById("transactionList");
+  if (!list) return;
+
+  list.replaceChildren();
+
+  if (!currentRole || !sessionStorage.getItem("wakaunduApiToken")) {
+    list.textContent = "Please log in to view verified transaction history.";
+    return;
+  }
+
+  list.textContent = "Loading verified transaction records...";
+
+  try {
+    const response = await apiRequest("/api/transactions", {
+      method: "GET"
+    });
+
+    if (!response || response.success !== true) {
+      throw new Error(
+        response?.message || "Could not load server transaction records."
+      );
+    }
+
+    const records = Array.isArray(response.transactions)
+      ? response.transactions
+      : Array.isArray(response.records)
+        ? response.records
+        : [];
+
+    list.replaceChildren();
+
+    if (records.length === 0) {
+      list.textContent = "No server-recorded transactions are available.";
+      return;
+    }
+
+    records.forEach(item => {
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "background:#123f69;padding:14px;margin:10px 0;" +
+        "border:1px solid #c69a36;border-radius:10px;";
+
+      const type = item.transaction_type ||
+        item.transactionType ||
+        item.service ||
+        "Transaction";
+
+      const reference = item.reference || item.id || "Not available";
+
+      const amountValue = Number(item.amount || 0);
+
+      const senderName = item.sender_name ||
+        item.senderName ||
+        item.ownerName ||
+        "Not recorded";
+
+      const senderPhone = item.sender_phone ||
+        item.senderPhone ||
+        item.ownerPhone ||
+        "";
+
+      const recipientName = item.recipient_name ||
+        item.recipientName ||
+        "";
+
+      const recipientPhone = item.recipient_phone ||
+        item.recipientPhone ||
+        "";
+
+      const statusValue = item.status || "UNKNOWN";
+
+      const dateValue = item.created_at ||
+        item.createdAt ||
+        item.date ||
+        "";
+
+      const heading = document.createElement("strong");
+      heading.textContent = String(type).toUpperCase();
+
+      const sender = document.createElement("p");
+      sender.textContent =
+        "FROM: " + senderName +
+        (senderPhone ? " (" + senderPhone + ")" : "");
+
+      const destination = document.createElement("p");
+      destination.textContent =
+        "TO: " +
+        (recipientName || item.destination || item.destination_name ||
+          "Not recorded") +
+        (recipientPhone ? " (" + recipientPhone + ")" : "");
+
+      const amount = document.createElement("p");
+      amount.textContent =
+        "AMOUNT: KSh " + amountValue.toLocaleString("en-KE");
+
+      const ref = document.createElement("small");
+      ref.textContent = "Reference: " + reference;
+
+      const date = document.createElement("p");
+      date.textContent = dateValue
+        ? "Date: " + new Date(dateValue).toLocaleString("en-KE")
+        : "Date: Not recorded";
+
+      const status = document.createElement("p");
+      status.textContent = "Status: " + statusValue;
+
+      card.append(heading, sender, destination, amount, ref, date, status);
+      list.appendChild(card);
+    });
+
+  } catch (error) {
+    list.replaceChildren();
+
+    const message = document.createElement("p");
+    message.textContent =
+      error.message || "Unable to retrieve server transaction history.";
+
+    list.appendChild(message);
+  }
+}
   // Save original balances for rollback if saving fails
   const oldAvailable = wallet.available;
   const oldSavings = wallet.savings;
