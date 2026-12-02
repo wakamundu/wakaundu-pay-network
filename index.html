@@ -4275,40 +4275,154 @@ if (!verifyTransactionPIN("Chama Contribution")) return;
   renderChamaDashboard();
 });
 
-/* CONTRIBUTION HISTORY */
-function renderChamaContributionHistory() {
-  const history = document.getElementById("chamaContributionHistory");
-  history.replaceChildren();
+/* CHAMA CONTRIBUTIONS — SERVER-RECORDED ONLY */
 
-  const records = chamaContributions.filter(item =>
-    item.groupId === currentChamaGroup.id
-  );
+document.getElementById("chamaContributionForm")
+.addEventListener("submit", async function(event) {
+  event.preventDefault();
 
-  if (records.length === 0) {
-    history.textContent = "No contributions recorded yet.";
+  if (!this.reportValidity() || !currentChamaGroup) return;
+
+  const result = document.getElementById("chamaContributionMessage");
+
+  if (currentRole !== "member" || !currentCustomer) {
+    result.textContent = "Please log in as a WakaunduPay member.";
     return;
   }
 
-  records.slice().reverse().forEach(item => {
-    const entry = document.createElement("div");
+  if (
+    currentChamaMember.role !== "Chairperson" &&
+    currentChamaMember.role !== "Treasurer"
+  ) {
+    result.textContent =
+      "Only the Chairperson or Treasurer can record contributions.";
+    return;
+  }
 
-    entry.style.cssText =
-      "background:#123f69;padding:12px;margin:8px 0;" +
-      "border:1px solid #c69a36;border-radius:10px;";
+  const memberId =
+    document.getElementById("contributionMember").value;
 
-    const details = document.createElement("p");
-    details.textContent =
-      item.memberName + " contributed KSh " +
-      Number(item.amount).toLocaleString("en-KE");
+  const amount = Number(
+    document.getElementById("contributionAmount").value
+  );
 
-    const date = document.createElement("small");
-    date.textContent = new Date(item.date).toLocaleString("en-KE");
+  const member = chamaMembers.find(item =>
+    item.id === memberId &&
+    item.groupId === currentChamaGroup.id &&
+    item.status === "ACTIVE"
+  );
 
-    entry.append(details, date);
-    history.appendChild(entry);
-  });
+  if (!member || !Number.isSafeInteger(amount) || amount <= 0) {
+    result.textContent =
+      "Select an active member and enter a valid whole KSh amount.";
+    return;
+  }
+
+  const pin = verifyTransactionPIN("Chama Contribution");
+  if (!pin) return;
+
+  try {
+    result.textContent = "Submitting contribution for server verification...";
+
+    const response = await apiRequest("/api/chama/contributions", {
+      method: "POST",
+      body: JSON.stringify({
+        chamaId: currentChamaGroup.id,
+        contributionMemberId: member.id,
+        amount,
+        pin
+      })
+    });
+
+    if (!response || response.success !== true) {
+      throw new Error(
+        response?.message || "The server did not confirm this contribution."
+      );
+    }
+
+    result.textContent =
+      (response.message || "Contribution recorded by the server.") +
+      (response.reference ? " Reference: " + response.reference : "");
+
+    this.reset();
+    await renderChamaContributionHistory();
+
+  } catch (error) {
+    result.textContent =
+      error.message || "Contribution was not recorded.";
+  }
+});
+
+
+/* CHAMA CONTRIBUTION HISTORY — SERVER RECORDS */
+
+async function renderChamaContributionHistory() {
+  const history = document.getElementById("chamaContributionHistory");
+  if (!history || !currentChamaGroup) return;
+
+  history.replaceChildren();
+  history.textContent = "Loading verified contribution records...";
+
+  try {
+    const response = await apiRequest(
+      "/api/chama/contributions?chamaId=" +
+      encodeURIComponent(currentChamaGroup.id),
+      { method: "GET" }
+    );
+
+    if (!response || response.success !== true) {
+      throw new Error(
+        response?.message || "Could not load contribution history."
+      );
+    }
+
+    const records = Array.isArray(response.contributions)
+      ? response.contributions
+      : [];
+
+    history.replaceChildren();
+
+    if (records.length === 0) {
+      history.textContent = "No server-recorded contributions yet.";
+      return;
+    }
+
+    records.forEach(item => {
+      const entry = document.createElement("div");
+
+      entry.style.cssText =
+        "background:#123f69;padding:12px;margin:8px 0;" +
+        "border:1px solid #c69a36;border-radius:10px;";
+
+      const details = document.createElement("p");
+      details.textContent =
+        (item.member_name || item.memberName || "Member") +
+        " contributed KSh " +
+        Number(item.amount || 0).toLocaleString("en-KE");
+
+      const reference = document.createElement("small");
+      reference.textContent =
+        "Reference: " + (item.reference || item.id || "Not available");
+
+      const status = document.createElement("p");
+      status.textContent = "Status: " + (item.status || "UNKNOWN");
+
+      const date = document.createElement("small");
+      const dateValue = item.created_at || item.date || "";
+      date.textContent = dateValue
+        ? new Date(dateValue).toLocaleString("en-KE")
+        : "Date not recorded";
+
+      entry.append(details, reference, status, date);
+      history.appendChild(entry);
+    });
+
+  } catch (error) {
+    history.replaceChildren();
+    history.textContent =
+      error.message || "Unable to load contribution history.";
+  }
 }
-
 /* LOGOUT OF CHAMA */
 document.getElementById("chamaLogoutButton")
 .addEventListener("click", function() {
