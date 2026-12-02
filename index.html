@@ -5385,69 +5385,6 @@ async function loadMDMonitoring() {
       "Please refresh monitoring and try again.";
   }
 }
-
-    /* DISPLAY SERVER TRANSACTIONS IN HISTORY */
-
-    historyList.replaceChildren();
-
-    if (!records.length) {
-      historyList.textContent =
-        "No server-recorded transactions are available.";
-    }
-
-    records.forEach(item => {
-      const card = document.createElement("div");
-
-      card.style.cssText =
-        "background:#123f69;padding:12px;margin:9px 0;" +
-        "border:1px solid #c69a36;border-radius:9px;" +
-        "font-size:12px;overflow-wrap:anywhere;";
-
-      const heading = document.createElement("strong");
-      heading.textContent =
-        String(item.transaction_type || "TRANSACTION").toUpperCase();
-
-      const details = [
-        "Reference: " + (item.reference || "Not recorded"),
-        "Sender: " + (item.sender_name || "Not recorded") +
-          " (" + (item.sender_phone || "No phone") + ")",
-        "Recipient: " + (item.recipient_name || "Not recorded") +
-          " (" + (item.recipient_phone || "No phone") + ")",
-        "Source: " + (item.source || "Not recorded"),
-        "Destination: " + (item.destination || "Not recorded"),
-        "Amount: " + money(item.amount),
-        "Status: " + (item.status || "Unknown"),
-        "Date: " + (
-          item.created_at
-            ? new Date(item.created_at).toLocaleString("en-KE")
-            : "Not recorded"
-        )
-      ];
-
-      card.appendChild(heading);
-
-      details.forEach(detail => {
-        const line = document.createElement("p");
-        line.textContent = detail;
-        line.style.margin = "5px 0";
-        card.appendChild(line);
-      });
-
-      historyList.appendChild(card);
-    });
-
-    statusElement.textContent =
-      "Monitoring updated successfully from Cloudflare D1.";
-
-  } catch (error) {
-    console.error("MD monitoring error:", error);
-
-    statusElement.textContent =
-      "Monitoring could not be loaded: " +
-      (error.message || "Server connection failed.");
-  }
-}
-
 /* LOAD MONITORING WHEN MD OPENS BANKING OR HISTORY */
 
 document.addEventListener("click", function(event) {
