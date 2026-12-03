@@ -2347,6 +2347,18 @@ mdDashboard.innerHTML = `
 
 document.getElementById("ceo-dashboard")
 .insertAdjacentElement("afterend", mdDashboard);
+  /* MOVE CEO AND MD IDENTITY CARDS INTO THE TOP HEADER */
+const identityHeader = document.getElementById("identityHeaderContent");
+const ceoIdentityCard = document.getElementById("ceoIdentityCard");
+const mdIdentityCard = document.getElementById("mdIdentityCard");
+
+if (identityHeader && ceoIdentityCard && mdIdentityCard) {
+  identityHeader.appendChild(ceoIdentityCard);
+  identityHeader.appendChild(mdIdentityCard);
+
+  ceoIdentityCard.style.display = "none";
+  mdIdentityCard.style.display = "none";
+}
  /* CEO AND MD PROFILE PHOTO HANDLER */
 
 function setupManagementPhoto(imageId, inputId, storageKey) {
