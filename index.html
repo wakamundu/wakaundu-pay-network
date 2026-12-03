@@ -2483,9 +2483,9 @@ function showRoleDashboard(dashboardId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function updateLoggedInDisplay() {
+  const headerDisplay = document.getElementById("loggedInDisplay");
   const ceoDisplay = document.getElementById("ceoLoggedInDisplay");
   const mdDisplay = document.getElementById("mdLoggedInDisplay");
-  const memberDisplay = document.getElementById("loggedInDisplay");
 
   if (ceoDisplay) {
     ceoDisplay.textContent =
@@ -2501,46 +2501,78 @@ function updateLoggedInDisplay() {
         : "Not logged in";
   }
 
-  if (!memberDisplay) return;
+  if (!headerDisplay) return;
 
-  memberDisplay.replaceChildren();
+  headerDisplay.replaceChildren();
 
-  if (currentRole !== "member" || !currentCustomer) {
-    memberDisplay.style.display = "none";
+  if (!currentRole) {
+    headerDisplay.style.display = "none";
     return;
   }
 
-  memberDisplay.style.cssText =
-    "display:flex;align-items:center;gap:8px;" +
-    "background:#071b2e;color:#d6ad45;padding:5px 8px;" +
-    "border-radius:8px;margin:6px auto 0;" +
-    "max-width:320px;box-sizing:border-box;";
+  let role = "";
+  let name = "";
+  let phone = "";
+  let photoSrc = "";
+
+  if (currentRole === "ceo") {
+    role = "CEO / ADMINISTRATOR";
+    name = "Chief Executive Officer";
+    photoSrc = localStorage.getItem("wakaunduCEOProfilePhoto") || "";
+  } else if (currentRole === "md") {
+    role = "MANAGING DIRECTOR";
+    name = "Managing Director";
+    photoSrc = localStorage.getItem("wakaunduMDProfilePhoto") || "";
+  } else if (currentRole === "member" && currentCustomer) {
+    role = "MEMBER";
+    name = currentCustomer.name || "Member";
+    phone = currentCustomer.phone || "";
+    photoSrc = currentCustomer.profilePhoto || "";
+  } else {
+    headerDisplay.style.display = "none";
+    return;
+  }
+
+  headerDisplay.style.cssText =
+    "display:flex;align-items:center;justify-content:center;" +
+    "gap:10px;background:#071b2e;color:#d6ad45;" +
+    "padding:8px 12px;margin:0 auto;max-width:100%;" +
+    "box-sizing:border-box;text-align:left;";
 
   const photo = document.createElement("img");
-  photo.alt = "Member profile photo";
-  photo.src = currentCustomer.profilePhoto ||
+  photo.alt = "Logged-in profile photo";
+  photo.src = photoSrc ||
     "data:image/svg+xml," +
     encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="58" height="58"><circle cx="29" cy="29" r="29" fill="#123f69"/><text x="29" y="38" text-anchor="middle" font-size="26" fill="#d6ad45">?</text></svg>'
+      '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><circle cx="30" cy="30" r="30" fill="#123f69"/><text x="30" y="39" text-anchor="middle" font-size="25" fill="#d6ad45">W</text></svg>'
     );
 
   photo.style.cssText =
-    "width:38px;height:38px;min-width:38px;" +
+    "width:44px;height:44px;min-width:44px;" +
     "border-radius:50%;object-fit:cover;" +
-    "border:1px solid #c69a36;";
+    "border:2px solid #c69a36;";
 
   const details = document.createElement("div");
-  const name = document.createElement("strong");
-  name.textContent = currentCustomer.name || "Member";
+  details.style.cssText = "min-width:0;overflow-wrap:anywhere;";
 
-  const phone = document.createElement("small");
-  phone.textContent = "Phone: " +
-    (currentCustomer.phone || "Not available");
+  const person = document.createElement("strong");
+  person.textContent = name;
 
-  details.append(name, document.createElement("br"), phone);
-  memberDisplay.append(photo, details);
+  const roleLine = document.createElement("small");
+  roleLine.textContent = role;
+  roleLine.style.cssText = "display:block;color:#f3c64e;";
+
+  details.append(person, roleLine);
+
+  if (phone) {
+    const phoneLine = document.createElement("small");
+    phoneLine.textContent = "Phone: " + phone;
+    phoneLine.style.display = "block";
+    details.appendChild(phoneLine);
+  }
+
+  headerDisplay.append(photo, details);
 }
-
 /* CEO ADMIN LOGIN — BACKEND AUTHENTICATION */
 
 const adminLoginForm = document.getElementById("adminLoginForm");
