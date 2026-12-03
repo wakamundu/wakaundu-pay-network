@@ -2476,96 +2476,89 @@ function showRoleDashboard(dashboardId) {
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
-function updateLoggedInDisplay() {
-  const headerDisplay = document.getElementById("loggedInDisplay");
-  const ceoDisplay = document.getElementById("ceoLoggedInDisplay");
-  const mdDisplay = document.getElementById("mdLoggedInDisplay");
+/* WAKAÛNDŪ PAY — IDENTITY HEADER CONTROL */
 
-  if (ceoDisplay) {
-    ceoDisplay.textContent =
-      currentRole === "ceo"
-        ? "Logged in as: CEO / Administrator"
-        : "Not logged in";
-  }
+/* CEO, MD and member identity cards */
+.top-header #identityHeaderContent {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 0 8px 6px;
+  box-sizing: border-box;
+}
 
-  if (mdDisplay) {
-    mdDisplay.textContent =
-      currentRole === "md"
-        ? "Logged in as: Managing Director"
-        : "Not logged in";
-  }
+/* Compact management identity cards */
+.top-header #ceoIdentityCard,
+.top-header #mdIdentityCard {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  margin: 6px auto 0;
+  border: 1px solid #d6ad45;
+  border-radius: 10px;
+  background: linear-gradient(135deg,#123f69,#071b2e);
+  color: #f3c64e;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
 
-  if (!headerDisplay) return;
+/* CEO and MD profile photos */
+.top-header #ceoProfilePhoto,
+.top-header #mdProfilePhoto {
+  display: block;
+  width: 60px !important;
+  height: 60px !important;
+  min-width: 60px;
+  object-fit: cover;
+  border: 2px solid #c69a36;
+  border-radius: 50%;
+}
 
-  headerDisplay.replaceChildren();
+/* Management identity text */
+.top-header #ceoLoggedInDisplay,
+.top-header #mdLoggedInDisplay {
+  color: #f3c64e;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 
-  if (!currentRole) {
-    headerDisplay.style.display = "none";
-    return;
-  }
+/* Member identity in the same top header */
+.top-header #loggedInDisplay {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+  min-width: 0;
+  margin: 6px auto 0;
+  padding: 6px 8px;
+  border: 1px solid #c69a36;
+  border-radius: 8px;
+  background: #071b2e;
+  color: #f3c64e;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
 
-  let role = "";
-  let name = "";
-  let phone = "";
-  let photoSrc = "";
-
-  if (currentRole === "ceo") {
-    role = "CEO / ADMINISTRATOR";
-    name = "Chief Executive Officer";
-    photoSrc = localStorage.getItem("wakaunduCEOProfilePhoto") || "";
-  } else if (currentRole === "md") {
-    role = "MANAGING DIRECTOR";
-    name = "Managing Director";
-    photoSrc = localStorage.getItem("wakaunduMDProfilePhoto") || "";
-  } else if (currentRole === "member" && currentCustomer) {
-    role = "MEMBER";
-    name = currentCustomer.name || "Member";
-    phone = currentCustomer.phone || "";
-    photoSrc = currentCustomer.profilePhoto || "";
-  } else {
-    headerDisplay.style.display = "none";
-    return;
-  }
-
-  headerDisplay.style.cssText =
-    "display:flex;align-items:center;justify-content:center;" +
-    "gap:10px;background:#071b2e;color:#d6ad45;" +
-    "padding:8px 12px;margin:0 auto;max-width:100%;" +
-    "box-sizing:border-box;text-align:left;";
-
-  const photo = document.createElement("img");
-  photo.alt = "Logged-in profile photo";
-  photo.src = photoSrc ||
-    "data:image/svg+xml," +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><circle cx="30" cy="30" r="30" fill="#123f69"/><text x="30" y="39" text-anchor="middle" font-size="25" fill="#d6ad45">W</text></svg>'
-    );
-
-  photo.style.cssText =
-    "width:44px;height:44px;min-width:44px;" +
-    "border-radius:50%;object-fit:cover;" +
-    "border:2px solid #c69a36;";
-
-  const details = document.createElement("div");
-  details.style.cssText = "min-width:0;overflow-wrap:anywhere;";
-
-  const person = document.createElement("strong");
-  person.textContent = name;
-
-  const roleLine = document.createElement("small");
-  roleLine.textContent = role;
-  roleLine.style.cssText = "display:block;color:#f3c64e;";
-
-  details.append(person, roleLine);
-
-  if (phone) {
-    const phoneLine = document.createElement("small");
-    phoneLine.textContent = "Phone: " + phone;
-    phoneLine.style.display = "block";
-    details.appendChild(phoneLine);
-  }
-
-  headerDisplay.append(photo, details);
+/* Member and dashboard headings */
+#memberDashboardContent > h3,
+#ceo-dashboard > h2,
+#md-dashboard > h2 {
+  text-align: center;
+  color: #d6ad45;
+  margin: 8px 0;
 }
 /* CEO ADMIN LOGIN — BACKEND AUTHENTICATION */
 
