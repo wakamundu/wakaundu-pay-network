@@ -496,40 +496,220 @@ main {
 <!-- MEMBER DASHBOARD CONTENT -->
 <section id="memberDashboardContent" style="display:none;">
 
-  <!-- TWO BALANCE CARDS -->
-  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;">
+<style>
+#memberDashboardContent {
+  color:#fff;
+  padding:12px 8px 28px;
+  max-width:850px;
+  margin:auto;
+}
+#memberDashboardContent .wp-welcome {
+  background:linear-gradient(135deg,#123f69,#071b2e 65%,#174d70);
+  border:1px solid #c69a36;
+  border-radius:18px;
+  padding:18px 14px;
+  margin:8px 0 14px;
+  box-shadow:0 8px 25px rgba(0,0,0,.25);
+}
+#memberDashboardContent .wp-eyebrow {
+  color:#f3c64e;
+  font-size:11px;
+  letter-spacing:2px;
+  font-weight:bold;
+}
+#memberDashboardContent .wp-welcome h2 {
+  color:#fff;
+  font-size:22px;
+  margin:8px 0;
+}
+#memberDashboardContent .wp-welcome p {
+  color:#d9e8f5;
+  font-size:12px;
+  line-height:1.5;
+}
+#memberDashboardContent .wp-balance-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+  margin:12px 0;
+}
+#memberDashboardContent .wp-balance-card {
+  min-width:0;
+  padding:15px 10px;
+  border:1px solid #c69a36;
+  border-radius:14px;
+  background:linear-gradient(145deg,#123f69,#071b2e);
+  text-align:center;
+}
+#memberDashboardContent .wp-balance-card small {
+  color:#f3c64e;
+  font-size:10px;
+  font-weight:bold;
+}
+#memberDashboardContent .wp-balance-card h3 {
+  color:white;
+  font-size:18px;
+  overflow-wrap:anywhere;
+  margin:10px 0 3px;
+}
+#memberDashboardContent .wp-section-title {
+  color:#f3c64e;
+  font-size:15px;
+  margin:20px 2px 9px;
+}
+#memberDashboardContent .wp-service-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+}
+#memberDashboardContent .wp-service-grid button {
+  min-width:0;
+  min-height:78px;
+  border:1px solid #b98e35;
+  border-radius:13px;
+  background:linear-gradient(145deg,#123f69,#071b2e);
+  color:white;
+  font-size:12px;
+  font-weight:bold;
+  padding:10px 5px;
+  line-height:1.4;
+  box-shadow:0 4px 12px rgba(0,0,0,.2);
+}
+#memberDashboardContent .wp-service-grid button:active {
+  transform:scale(.96);
+  background:#c69a36;
+  color:#071b2e;
+}
+#memberDashboardContent .wp-security {
+  border:1px solid #315b78;
+  border-radius:13px;
+  background:#0c2940;
+  padding:12px;
+  margin-top:16px;
+  font-size:12px;
+  line-height:1.6;
+}
+#memberDashboardContent .wp-security strong {
+  color:#f3c64e;
+}
+#memberDashboardContent #resetMemberPIN {
+  width:100%;
+  margin:10px 0;
+  padding:12px;
+  border-radius:11px;
+}
+@media(max-width:360px) {
+  #memberDashboardContent .wp-service-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+</style>
 
-    <div class="balance">
-      <small>ACCOUNT BALANCE</small>
-      <h3 id="accountBalance">KSh 0.00</h3>
-    </div>
+<div class="wp-welcome">
+  <div class="wp-eyebrow">WAKUNDU-PAY NETWORKS</div>
+  <h2>YOUR MONEY. YOUR NETWORK.</h2>
+  <p>
+    Welcome to your personal financial dashboard.
+    Access your wallet, payments, savings and network services.
+  </p>
+</div>
 
-    <div class="balance">
-      <small>LOCKED SAVINGS</small>
-      <h3 id="savingsBalance">KSh 0.00</h3>
-    </div>
-
+<div class="wp-balance-grid">
+  <div class="wp-balance-card">
+    <small>AVAILABLE WALLET BALANCE</small>
+    <h3 id="accountBalance">KSh 0.00</h3>
   </div>
 
+  <div class="wp-balance-card">
+    <small>LOCKED SAVINGS</small>
+    <h3 id="savingsBalance">KSh 0.00</h3>
+  </div>
+</div>
+
+<h3 class="wp-section-title">Quick money actions</h3>
+
+<div class="wp-service-grid">
+  <button type="button" data-open="send">
+    💸<br>SEND MONEY
+  </button>
+
+  <button type="button" data-open="receive">
+    📥<br>RECEIVE MONEY
+  </button>
+
+  <button type="button" data-open="deposits">
+    💰<br>DEPOSIT
+  </button>
+
+  <button type="button" data-open="withdraw">
+    🏧<br>WITHDRAW
+  </button>
+
+  <button type="button" data-open="airtime">
+    📱<br>BUY AIRTIME
+  </button>
+
+  <button type="button" data-open="history">
+    📋<br>TRANSACTIONS
+  </button>
+</div>
+
+<h3 class="wp-section-title">Payments and services</h3>
+
+<div class="wp-service-grid">
+  <button type="button" data-open="goods">
+    🛍️<br>BUY GOODS
+  </button>
+
+  <button type="button" data-open="bills">
+    🧾<br>PAY BILL
+  </button>
+
+  <button type="button" data-open="global-transfer">
+    🌍<br>GLOBAL TRANSFER
+  </button>
+
+  <button type="button" data-open="chama">
+    👥<br>CHAMA GROUPS
+  </button>
+
+  <button type="button" data-open="personal">
+    🏦<br>PERSONAL SAVINGS
+  </button>
+
+  <button type="button" data-open="financial-growth">
+    📈<br>FINANCIAL GROWTH
+  </button>
+</div>
+
+<h3 class="wp-section-title">Account and security</h3>
+
+<div class="wp-service-grid">
+  <button type="button" data-open="account-balances">
+    💳<br>MY ACCOUNTS
+  </button>
+
+  <button type="button" data-open="account-secure">
+    🔐<br>ACCOUNT SECURITY
+  </button>
+
+  <button type="button" data-open="customer-care">
+    ☎️<br>HELP & SUPPORT
+  </button>
+</div>
+
+<div class="wp-security">
+  <strong>🔒 Your account protection</strong>
+  <p>
+    Keep your PIN private. Never share your login credentials
+    or transaction PIN with anyone.
+  </p>
   <button type="button" class="action" id="resetMemberPIN">
     🔐 Recover / Reset PIN
   </button>
+</div>
 
-  <h3>Welcome to Wakaûndū Pay</h3>
-  <p>Choose a service below.</p>
-
-  <div class="grid">
-    <button class="action" data-open="international-banking">🏦 Banking & Financial Growth</button>
-    <button class="action" data-open="chama">👥 Chama Groups</button>
-    <button class="action" data-open="send">💸 Send / Receive Money</button>
-    <button class="action" data-open="airtime">📱 Buy Airtime</button>
-    <button class="action" data-open="bills">🧾 Pay Bills</button>
-    <button class="action" data-open="goods">🛍️ Buy Goods</button>
-    <button class="action" data-open="history">📋 Transactions</button>
-    <button class="action" data-open="customer-care">☎️ Customer Care</button>
-  </div>
-
-  <p id="message" aria-live="polite"></p>
+<p id="message" aria-live="polite"></p>
 
 </section>
 <!-- END MEMBER DASHBOARD CONTENT -->
