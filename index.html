@@ -2432,32 +2432,41 @@ async function addTransaction(service, amount, details = {}) {
     throw new Error("Enter the withdrawal destination.");
   }
 
-  let endpoint = "/api/transactions";
+let endpoint = "/api/transactions";
 
-  if (action.includes("deposit")) {
-    endpoint = "/api/deposits/request";
-    payload.channel = payload.source;
-    delete payload.source;
-  }
+if (String(service).toLowerCase().includes("deposit")) {
+  endpoint = "/api/deposit";
 
-  const response = await apiRequest(endpoint, {
-    method: "POST",
-    body: JSON.stringify(payload)
-  });
+  payload.phone =
+    payload.phone ||
+    currentCustomer.phone;
 
-  if (!response || response.success !== true) {
-    throw new Error(
-      response?.message || "The server did not confirm this transaction."
-    );
-  }
+  payload.provider =
+    payload.channel ||
+    payload.source ||
+    payload.provider ||
+    "";
 
+  delete payload.source;
+  delete payload.channel;
+
+} else if (String(service).toLowerCase().includes("withdraw")) {
+  endpoint = "/api/withdraw";
+
+  payload.phone =
+    payload.destination ||
+    payload.phone ||
+    currentCustomer.phone;
+
+  payload.provider =
+    payload.provider ||
+    "WITHDRAWAL";
+}
   await refreshMemberWallet();
   await renderHistory();
 
   return response;
 }
-
-
 /* TRANSACTION HISTORY — CLOUDFLARE RECORDS ONLY */
 
 async function renderHistory() {
