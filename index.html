@@ -2382,8 +2382,7 @@ function updateReceivingDetails(customer) {
   document.getElementById("receiveAccountPhone").textContent =
     "Registered phone: " + customer.phone;
 }
-
-/* WAKauNduPAY — SERVER-VERIFIED TRANSACTIONS AND HISTORY */
+/* WAKAÛNDŪ PAY — SERVER-VERIFIED TRANSACTIONS AND HISTORY */
 
 async function addTransaction(service, amount, details = {}) {
   const value = Number(amount);
@@ -2432,36 +2431,36 @@ async function addTransaction(service, amount, details = {}) {
     throw new Error("Enter the withdrawal destination.");
   }
 
-let endpoint = "/api/transactions";
+  let endpoint = "/api/transactions";
 
-if (String(service).toLowerCase().includes("deposit")) {
-  endpoint = "/api/deposit";
+  if (action.includes("deposit")) {
+    endpoint = "/api/deposit";
 
-  payload.phone =
-    payload.phone ||
-    currentCustomer.phone;
+    payload.phone = currentCustomer.phone;
+    payload.provider =
+      payload.source ||
+      details.provider ||
+      "";
 
-  payload.provider =
-    payload.channel ||
-    payload.source ||
-    payload.provider ||
-    "";
+    delete payload.source;
 
-  delete payload.source;
-  delete payload.channel;
+  } else if (action.includes("withdraw")) {
+    endpoint = "/api/withdraw";
 
-} else if (String(service).toLowerCase().includes("withdraw")) {
-  endpoint = "/api/withdraw";
+    payload.phone =
+      payload.destination ||
+      currentCustomer.phone;
 
-  payload.phone =
-    payload.destination ||
-    payload.phone ||
-    currentCustomer.phone;
+    payload.provider = "WITHDRAWAL";
+  }
 
-  payload.provider =
-    payload.provider ||
-    "WITHDRAWAL";
-}
+  // Send the request to the Cloudflare Worker.
+  const response = await apiRequest(endpoint, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+
+  // Refresh account information after a successful response.
   await refreshMemberWallet();
   await renderHistory();
 
