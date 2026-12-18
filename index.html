@@ -799,233 +799,52 @@ main {
     </button>
   </div>
 </section>
- <section id="memberDashboardContent">
-/* WAKAÛNDŪ PAY — COMPACT MEMBER HOME */
+  <section id="memberDashboardContent" style="display:none;">
 
-#memberDashboardContent {
-  color: #fff;
-  width: 100%;
-  max-width: 850px;
-  margin: 0 auto;
-  padding: 8px 8px 18px;
-}
-
-#memberDashboardContent .wp-welcome {
-  padding: 9px 11px;
-  margin: 4px 0 8px;
-  border: 1px solid #c69a36;
-  border-radius: 12px;
-  background: linear-gradient(135deg,#123f69,#071b2e);
-}
-
-#memberDashboardContent .wp-eyebrow {
-  color: #f3c64e;
-  font-size: 10px;
-  font-weight: bold;
-  letter-spacing: 1px;
-}
-
-#memberDashboardContent .wp-welcome h2 {
-  color: white;
-  font-size: 15px;
-  margin: 3px 0;
-}
-
-#memberDashboardContent .wp-welcome p,
-#memberDashboardContent .wp-section-title {
-  display: none;
-}
-
-#memberDashboardContent .wp-balance-grid {
-  display: grid;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 7px;
-  margin: 7px 0 10px;
-}
-
-#memberDashboardContent .wp-balance-card {
-  min-width: 0;
-  padding: 8px 6px;
-  border: 1px solid #c69a36;
-  border-radius: 10px;
-  background: linear-gradient(145deg,#123f69,#071b2e);
-  text-align: center;
-}
-
-#memberDashboardContent .wp-balance-card small {
-  color: #f3c64e;
-  font-size: 9px;
-  font-weight: bold;
-}
-
-#memberDashboardContent .wp-balance-card h3 {
-  color: white;
-  font-size: 15px;
-  margin: 5px 0 0;
-  overflow-wrap: anywhere;
-}
-
-#memberDashboardContent .wp-service-grid {
-  display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 7px;
-  margin: 0;
-}
-
-#memberDashboardContent .wp-service-grid button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 0;
-  min-height: 66px;
-  margin: 0;
-  padding: 7px 3px;
-  border: 1px solid #b98e35;
-  border-radius: 11px;
-  background: linear-gradient(145deg,#123f69,#071b2e);
-  color: white;
-  font-size: 11px;
-  font-weight: bold;
-  line-height: 1.25;
-  text-align: center;
-  box-shadow: 0 3px 9px rgba(0,0,0,.2);
-}
-
-#memberDashboardContent .wp-service-grid button:active {
-  transform: scale(.97);
-  background: #c69a36;
-  color: #071b2e;
-}
-
-#memberDashboardContent #message {
-  margin: 8px 0 0;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-@media(max-width:380px) {
-  #memberDashboardContent {
-    padding: 6px 5px 14px;
-  }
-
-  #memberDashboardContent .wp-service-grid {
-    gap: 5px;
-  }
-
-  #memberDashboardContent .wp-service-grid button {
-    min-height: 60px;
-    font-size: 10px;
-  }
-}
-</style>
-
-<div class="wp-welcome">
-  <div class="wp-eyebrow">WAKUNDU-PAY NETWORKS</div>
-  <h2>YOUR MONEY. YOUR NETWORK.</h2>
-  <p>
-    Welcome to your personal financial dashboard.
-    Access your wallet, payments, savings and network services.
-  </p>
-</div>
-
-<div class="wp-balance-grid">
-  <div class="wp-balance-card">
-    <small>AVAILABLE WALLET BALANCE</small>
-    <h3 id="accountBalance">KSh 0.00</h3>
+  <div class="wp-welcome">
+    <div class="wp-eyebrow">WAKAÛNDŪ PAY NETWORK</div>
+    <h2>YOUR MONEY. YOUR NETWORK.</h2>
   </div>
 
-  <div class="wp-balance-card">
-    <small>LOCKED SAVINGS</small>
-    <h3 id="savingsBalance">KSh 0.00</h3>
+  <div class="wp-balance-grid">
+    <div class="wp-balance-card">
+      <small>AVAILABLE WALLET BALANCE</small>
+      <h3 id="accountBalance">KSh 0.00</h3>
+    </div>
+
+    <div class="wp-balance-card">
+      <small>LOCKED SAVINGS</small>
+      <h3 id="savingsBalance">KSh 0.00</h3>
+    </div>
   </div>
-</div>
 
-<h3 class="wp-section-title">Quick money actions</h3>
+  <div class="wp-service-grid">
 
-<div class="wp-service-grid">
-  <button type="button" data-open="send">
-    💸<br>SEND MONEY
-  </button>
+    <button type="button" data-open="send">💸<span>SEND MONEY</span></button>
+    <button type="button" data-open="receive">📥<span>RECEIVE MONEY</span></button>
+    <button type="button" data-open="deposits">💰<span>DEPOSIT</span></button>
 
-  <button type="button" data-open="receive">
-    📥<br>RECEIVE MONEY
-  </button>
+    <button type="button" data-open="withdraw">🏧<span>WITHDRAW</span></button>
+    <button type="button" data-open="airtime">📱<span>BUY AIRTIME</span></button>
+    <button type="button" data-open="history">📋<span>TRANSACTIONS</span></button>
 
-  <button type="button" data-open="deposits">
-    💰<br>DEPOSIT
-  </button>
+    <button type="button" data-open="goods">🛍️<span>BUY GOODS</span></button>
+    <button type="button" data-open="bills">🧾<span>PAY BILL</span></button>
+    <button type="button" data-open="global-transfer">🌍<span>GLOBAL TRANSFER</span></button>
 
-  <button type="button" data-open="withdraw">
-    🏧<br>WITHDRAW
-  </button>
+    <button type="button" data-open="chama">👥<span>CHAMA GROUPS</span></button>
+    <button type="button" data-open="personal">🏦<span>PERSONAL SAVINGS</span></button>
+    <button type="button" data-open="financial-growth">📈<span>FINANCIAL GROWTH</span></button>
 
-  <button type="button" data-open="airtime">
-    📱<br>BUY AIRTIME
-  </button>
+    <button type="button" data-open="account-balances">💳<span>MY ACCOUNTS</span></button>
+    <button type="button" data-open="account-secure">🔐<span>ACCOUNT SECURITY</span></button>
+    <button type="button" data-open="forgot-pin">🔑<span>RESET PIN</span></button>
 
-  <button type="button" data-open="history">
-    📋<br>TRANSACTIONS
-  </button>
-</div>
+    <button type="button" data-open="customer-care">☎️<span>HELP & SUPPORT</span></button>
 
-<h3 class="wp-section-title">Payments and services</h3>
+  </div>
 
-<div class="wp-service-grid">
-  <button type="button" data-open="goods">
-    🛍️<br>BUY GOODS
-  </button>
-
-  <button type="button" data-open="bills">
-    🧾<br>PAY BILL
-  </button>
-
-  <button type="button" data-open="global-transfer">
-    🌍<br>GLOBAL TRANSFER
-  </button>
-
-  <button type="button" data-open="chama">
-    👥<br>CHAMA GROUPS
-  </button>
-
-  <button type="button" data-open="personal">
-    🏦<br>PERSONAL SAVINGS
-  </button>
-
-  <button type="button" data-open="financial-growth">
-    📈<br>FINANCIAL GROWTH
-  </button>
-</div>
-
-<h3 class="wp-section-title">Account and security</h3>
-
-<div class="wp-service-grid">
-  <button type="button" data-open="account-balances">
-    💳<br>MY ACCOUNTS
-  </button>
-
-  <button type="button" data-open="account-secure">
-    🔐<br>ACCOUNT SECURITY
-  </button>
-
-  <button type="button" data-open="customer-care">
-    ☎️<br>HELP & SUPPORT
-  </button>
-</div>
-
-<div class="wp-security">
-  <strong>🔒 Your account protection</strong>
-  <p>
-    Keep your PIN private. Never share your login credentials
-    or transaction PIN with anyone.
-  </p>
- <button type="button" class="action" data-open="forgot-pin">
-  🔐 Recover / Reset PIN
-</button>
-</div>
-
-<p id="message" aria-live="polite"></p>
+  <p id="message" aria-live="polite"></p>
 
 </section>
 <!-- END MEMBER DASHBOARD CONTENT -->
