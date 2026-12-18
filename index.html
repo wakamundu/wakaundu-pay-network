@@ -1783,47 +1783,87 @@ function exportCentralReport(type) {
     <button type="button" class="back" data-chama-home>Back to Chama List</button>
   </div>
 
-  <!-- CHAMA DASHBOARD -->
+
+<!-- WAKAU NDU PAY — CHAMA SERVICE -->
+<section id="chama" class="panel">
+  <h2>👥 Wakaûndū Chama</h2>
+  <p>Register a group, apply for membership and manage group contributions.</p>
+
+  <div id="chamaMainMenu" class="chama-view">
+    <h3>Registered Chama Groups</h3>
+    <div id="registeredChamaList">
+      <p>Loading Chama groups...</p>
+    </div>
+    <button type="button" class="action" data-chama-view="register">+ Register a Chama</button>
+    <button type="button" class="back" data-home>Back to Home</button>
+  </div>
+
+  <div id="chamaRegisterView" class="chama-view" hidden>
+    <h3>Register a Chama</h3>
+    <p>The logged-in WakaunduPay member becomes the group chairperson.</p>
+    <form id="chamaRegistrationForm">
+      <label>Chama Group Name</label>
+      <input id="chamaName" required maxlength="100" placeholder="Enter group name">
+      <button class="action" type="submit">Register Chama</button>
+    </form>
+    <p id="chamaRegistrationMessage" class="result" aria-live="polite"></p>
+
+    <div id="chamaCertificate" hidden>
+      <h3>Chama Registration Certificate</h3>
+      <p>Chama: <strong id="certChamaName"></strong></p>
+      <p>Certificate No: <strong id="certNumber"></strong></p>
+      <p>Certificate Code: <strong id="certCode"></strong></p>
+      <p>Issue Date: <strong id="certDate"></strong></p>
+      <button type="button" class="action" id="certificatePrint">Print Certificate</button>
+    </div>
+    <button type="button" class="back" data-chama-home>Back to Chama List</button>
+  </div>
+
+  <div id="chamaAccessView" class="chama-view" hidden>
+    <h3 id="selectedChamaName">Chama Group</h3>
+    <p id="chamaAccessStatus">Use your logged-in WakaunduPay account to access this group.</p>
+    <button type="button" class="action" id="chamaNewMemberButton">Apply to Join This Chama</button>
+    <button type="button" class="action" id="chamaOpenDashboardButton">Open My Chama Dashboard</button>
+    <button type="button" class="back" data-chama-home>Back to Chama List</button>
+  </div>
+
+  <div id="chamaMemberView" class="chama-view" hidden>
+    <h3>Chama Membership Application</h3>
+    <p id="memberSelectedGroup"></p>
+    <p>Your existing WakaunduPay account will identify you. No second Chama account or PIN is needed.</p>
+    <form id="chamaMemberForm">
+      <input id="memberChamaName" type="hidden">
+      <button class="action" type="submit">Submit Membership Request</button>
+    </form>
+    <p id="chamaMemberMessage" class="result" aria-live="polite"></p>
+    <button type="button" class="back" data-chama-home>Back to Chama List</button>
+  </div>
+
   <div id="chamaDashboardView" class="chama-view" hidden>
     <h3 id="chamaDashboardName">Chama Dashboard</h3>
     <p id="chamaLoggedInMember"></p>
 
-    <h3>Group Members</h3>
-    <div id="chamaGroupMembers">
-      <p>Members will appear here.</p>
-    </div>
+    <h3>Group Members & Membership Requests</h3>
+    <div id="chamaGroupMembers"><p>Loading members...</p></div>
 
-    <h3>Record Group Contribution</h3>
+    <h3>Record a Contribution</h3>
     <form id="chamaContributionForm">
-      <label>Member</label>
+      <label>Approved Member</label>
       <select id="contributionMember" required>
         <option value="">Select member</option>
       </select>
-
       <label>Contribution Amount (KSh)</label>
-      <input id="contributionAmount" type="number" min="1" required>
-
-      <button class="action" type="submit">Record Contribution</button>
+      <input id="contributionAmount" type="number" min="1" step="1" required>
+      <button class="action" type="submit">Submit Contribution</button>
     </form>
-
-    <p id="chamaContributionMessage" class="result"></p>
+    <p id="chamaContributionMessage" class="result" aria-live="polite"></p>
 
     <h3>Contribution History</h3>
     <div id="chamaContributionHistory">
-      <p>No contributions recorded yet.</p>
+      <p>No contributions loaded.</p>
     </div>
-
-    <button type="button" class="back" id="chamaLogoutButton">Logout of Chama</button>
+    <button type="button" class="back" id="chamaLogoutButton">Back to Chama List</button>
   </div>
-
-  <p>
-    <small>
-      Demonstration only. Live membership, identity verification,
-      approvals and financial contributions require secure backend processing.
-    </small>
-  </p>
-
-  <button type="button" class="back" data-home>Back to Home</button>
 </section>
 
 <!-- PERSONAL AND LOCKED SAVINGS -->
@@ -3738,105 +3778,146 @@ document.addEventListener("click", function(event) {
   }
 });
 
-/* CHAMA HELPER FUNCTIONS */
-function sameText(a, b) {
-  return String(a).trim().toLowerCase() ===
-         String(b).trim().toLowerCase();
-}
+/* WAKAÛNDŪ PAY — CLOUD-BASED CHAMA SERVICE
+   Uses the existing WakaunduPay member session.
+   No separate Chama PIN and no local Chama records.
+*/
 
-function normalizeChamaPhone(phone) {
-  return String(phone || "").replace(/[\s()-]/g, "");
-}
-
-/* RESTORE OLDER CHAIRPERSON RECORDS WHERE POSSIBLE */
-chamaMembers = chamaMembers.map(member => {
-  if (!member.status && member.role === "Chairperson") {
-    const account = customers.find(customer =>
-      normalizeChamaPhone(customer.phone) ===
-      normalizeChamaPhone(member.phone)
-    );
-
-    if (account) {
-      return {
-        ...member,
-        phone: account.phone,
-        customerId: account.id,
-        status: "ACTIVE"
-      };
-    }
-  }
-
-  return member;
-});
-
-save("wakaunduChamaMembers", chamaMembers);
-
-/* SWITCH BETWEEN CHAMA SCREENS */
 function showChamaView(viewId) {
   document.querySelectorAll("#chama .chama-view").forEach(view => {
     view.hidden = view.id !== viewId;
   });
 
   if (viewId === "chamaMainMenu") {
-    renderChamaDirectory();
+    loadChamaGroups();
   }
 }
 
-/* DISPLAY REGISTERED CHAMA GROUPS */
-function renderChamaDirectory() {
+function chamaMessage(id, message) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = message;
+}
+
+function normalizeChamaGroup(group) {
+  return {
+    id: String(group.chama_id || group.id || ""),
+    name: group.chama_name || group.name || "Chama",
+    certificateId: group.certificate_id || group.certificateId || "",
+    certificateCode: group.certificate_code || group.certificateCode || "",
+    registrationDate: group.registration_date || group.registrationDate || "",
+    createdBy: String(group.created_by || group.createdBy || ""),
+    status: group.status || "ACTIVE"
+  };
+}
+
+function normalizeChamaMember(member) {
+  return {
+    id: String(member.id || ""),
+    groupId: String(member.chama_id || member.chamaId || ""),
+    memberId: String(member.member_id || member.memberId || ""),
+    name: member.full_name || member.member_name || member.name || "Member",
+    phone: member.phone || "",
+    role: String(member.role || "member").toLowerCase(),
+    status: String(member.status || "PENDING").toUpperCase(),
+    joinedAt: member.joined_at || member.joinedAt || ""
+  };
+}
+
+function requireChamaMember() {
+  if (
+    currentRole !== "member" ||
+    !currentCustomer ||
+    !sessionStorage.getItem("wakaunduApiToken")
+  ) {
+    alert("Please log in with your WakaunduPay member account first.");
+    return false;
+  }
+
+  return true;
+}
+
+/* LOAD GROUPS FROM CLOUDFLARE */
+async function loadChamaGroups() {
   const list = document.getElementById("registeredChamaList");
   if (!list) return;
 
   list.replaceChildren();
+  list.textContent = "Loading registered Chama groups...";
 
-  if (chamaGroups.length === 0) {
-    const message = document.createElement("p");
-    message.textContent = "No Chama groups registered yet.";
-    list.appendChild(message);
-    return;
+  try {
+    const response = await apiRequest("/api/chama/groups", {
+      method: "GET"
+    });
+
+    if (!response || response.success !== true) {
+      throw new Error(response?.message || "Could not load Chama groups.");
+    }
+
+    const groups = Array.isArray(response.groups)
+      ? response.groups.map(normalizeChamaGroup)
+      : [];
+
+    chamaGroups = groups;
+
+    list.replaceChildren();
+
+    if (!groups.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "No Chama groups registered yet.";
+      list.appendChild(empty);
+      return;
+    }
+
+    groups.forEach(group => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "action";
+      button.style.display = "block";
+      button.style.width = "100%";
+      button.style.margin = "10px 0";
+      button.textContent = "👥 " + group.name;
+      button.dataset.chamaGroupId = group.id;
+      list.appendChild(button);
+    });
+
+  } catch (error) {
+    list.replaceChildren();
+    list.textContent = error.message || "Unable to load Chama groups.";
   }
-
-  chamaGroups.forEach(group => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "action";
-    button.style.display = "block";
-    button.style.width = "100%";
-    button.style.margin = "10px 0";
-    button.textContent = "👥 " + group.name;
-    button.dataset.chamaGroupId = group.id;
-    list.appendChild(button);
-  });
 }
 
-/* CHAMA NAVIGATION */
-document.addEventListener("click", function(event) {
+/* SELECT A GROUP */
+document.addEventListener("click", async function(event) {
   const groupButton = event.target.closest("[data-chama-group-id]");
 
   if (groupButton) {
-    selectedChamaGroup = chamaGroups.find(group =>
-      group.id === groupButton.dataset.chamaGroupId
+    const group = chamaGroups.find(item =>
+      String(item.id) === String(groupButton.dataset.chamaGroupId)
     );
 
-    if (!selectedChamaGroup) return;
+    if (!group) return;
 
-    document.getElementById("selectedChamaName").textContent =
-      selectedChamaGroup.name;
+    selectedChamaGroup = group;
+
+    document.getElementById("selectedChamaName").textContent = group.name;
+    chamaMessage(
+      "chamaAccessStatus",
+      "Use your existing WakaunduPay member account to access this group."
+    );
 
     showChamaView("chamaAccessView");
     return;
   }
 
-  const viewButton = event.target.closest("[data-chama-view]");
-
-  if (viewButton) {
+  if (event.target.closest("[data-chama-view='register']")) {
+    if (!requireChamaMember()) return;
+    chamaMessage("chamaRegistrationMessage", "");
+    document.getElementById("chamaCertificate").hidden = true;
     showChamaView("chamaRegisterView");
     return;
   }
 
-  const homeButton = event.target.closest("[data-chama-home]");
-
-  if (homeButton) {
+  if (event.target.closest("[data-chama-home]")) {
     showChamaView("chamaMainMenu");
     return;
   }
@@ -3844,478 +3925,418 @@ document.addEventListener("click", function(event) {
   const approveButton = event.target.closest("[data-approve-member]");
 
   if (approveButton) {
-    approveChamaMember(approveButton.dataset.approveMember);
+    await decideChamaMembership(
+      approveButton.dataset.approveMember,
+      "approve"
+    );
+  }
+
+  const rejectButton = event.target.closest("[data-reject-member]");
+
+  if (rejectButton) {
+    await decideChamaMembership(
+      rejectButton.dataset.rejectMember,
+      "reject"
+    );
   }
 });
 
-/* REGISTER A CHAMA */
-document.getElementById("chamaRegistrationForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
+/* REGISTER A CHAMA — LOGGED-IN MEMBER BECOMES CHAIRPERSON */
+const chamaRegistrationForm =
+  document.getElementById("chamaRegistrationForm");
 
-  if (!this.reportValidity()) return;
+if (chamaRegistrationForm) {
+  chamaRegistrationForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-  const name = document.getElementById("chamaName").value.trim();
-  const purpose = document.getElementById("chamaPurpose").value.trim();
-  const chairperson = document.getElementById("chairpersonName").value.trim();
-  const phone = normalizeChamaPhone(
-    document.getElementById("chairpersonPhone").value
-  );
-  const idType = document.getElementById("chairpersonIdType").value;
-  const idNumber = document.getElementById("chairpersonIdNumber").value.trim();
-  const result = document.getElementById("chamaRegistrationMessage");
+    if (!this.reportValidity() || !requireChamaMember()) return;
 
-  const account = customers.find(customer =>
-    customer.phone === phone &&
-    customer.status === "ACTIVE"
-  );
+    const name = document.getElementById("chamaName").value.trim();
 
-  if (!account) {
-    result.textContent =
-      "Chairperson must first register a WakaunduPay account using this phone number.";
-    return;
-  }
+    if (!name) return;
 
-  if (
-    !sameText(account.name, chairperson) ||
-    account.idType !== idType ||
-    !sameText(account.idNumber, idNumber)
-  ) {
-    result.textContent =
-      "Chairperson name and identity details must match the WakaunduPay account.";
-    return;
-  }
+    const button = this.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
 
-  if (chamaGroups.some(group => sameText(group.name, name))) {
-    result.textContent = "This Chama group is already registered.";
-    return;
-  }
+    chamaMessage("chamaRegistrationMessage", "Registering Chama securely...");
 
-  const group = {
-    id: "CH" + Date.now(),
-    name,
-    purpose,
-    chairperson,
-    created: new Date().toISOString(),
-    status: "ACTIVE"
-  };
+    try {
+      const response = await apiRequest("/api/chama/groups", {
+        method: "POST",
+        body: JSON.stringify({ chamaName: name })
+      });
 
-  const member = {
-    id: "MB" + Date.now(),
-    groupId: group.id,
-    groupName: group.name,
-    customerId: account.id,
-    name: account.name,
-    phone: account.phone,
-    idType: account.idType,
-    idNumber: account.idNumber,
-    role: "Chairperson",
-    status: "ACTIVE",
-    created: new Date().toISOString()
-  };
+      if (!response || response.success !== true || !response.group) {
+        throw new Error(response?.message || "Chama registration was not confirmed.");
+      }
 
-  const certificate = {
-    certificateNumber: "WPG-CH-" + Date.now(),
-    verificationCode: "WP-" +
-      Math.random().toString(36).substring(2, 10).toUpperCase(),
-    chamaName: group.name,
-    chairpersonName: chairperson,
-    issueDate: new Date().toISOString(),
-    status: "ACTIVE"
-  };
+      const group = normalizeChamaGroup(response.group);
+      selectedChamaGroup = group;
+      currentChamaGroup = group;
 
-  chamaGroups.push(group);
-  chamaMembers.push(member);
-  chamaCertificates.push(certificate);
+      document.getElementById("certChamaName").textContent = group.name;
+      document.getElementById("certNumber").textContent =
+        group.certificateId || "Not returned";
+      document.getElementById("certCode").textContent =
+        group.certificateCode || "Not returned";
 
-  if (
-    !save("wakaunduChamas", chamaGroups) ||
-    !save("wakaunduChamaMembers", chamaMembers) ||
-    !save("wakaunduChamaCertificates", chamaCertificates)
-  ) {
-    chamaGroups.pop();
-    chamaMembers.pop();
-    chamaCertificates.pop();
+      document.getElementById("certDate").textContent =
+        group.registrationDate
+          ? new Date(group.registrationDate).toLocaleDateString("en-KE")
+          : new Date().toLocaleDateString("en-KE");
 
-    save("wakaunduChamas", chamaGroups);
-    save("wakaunduChamaMembers", chamaMembers);
-    save("wakaunduChamaCertificates", chamaCertificates);
+      document.getElementById("chamaCertificate").hidden = false;
 
-    result.textContent = "Registration could not be saved. Please try again.";
-    return;
-  }
+      chamaMessage(
+        "chamaRegistrationMessage",
+        response.message || "Chama registered successfully. You are the chairperson."
+      );
 
-  document.getElementById("certChamaName").textContent = group.name;
-  document.getElementById("certChairperson").textContent = chairperson;
-  document.getElementById("certNumber").textContent =
-    certificate.certificateNumber;
-  document.getElementById("certCode").textContent =
-    certificate.verificationCode;
-  document.getElementById("certDate").textContent =
-    new Date(certificate.issueDate).toLocaleDateString();
+      this.reset();
+      await loadChamaGroups();
 
-  document.getElementById("chamaCertificate").hidden = false;
-
-  result.textContent =
-    "Chama registered. Chairperson is now the first active group member.";
-
-  renderChamaDirectory();
-  this.reset();
-});
-
-/* OPEN CHAMA MEMBER LOGIN */
-document.getElementById("chamaMemberLoginButton")
-.addEventListener("click", function() {
-  document.getElementById("chamaLoginMessage").textContent = "";
-  showChamaView("chamaLoginView");
-});
-
-/* OPEN NEW CHAMA MEMBER REGISTRATION */
-document.getElementById("chamaNewMemberButton")
-.addEventListener("click", function() {
-  if (!selectedChamaGroup) return;
-
-  document.getElementById("memberChamaName").value =
-    selectedChamaGroup.name;
-
-  document.getElementById("memberSelectedGroup").textContent =
-    "Membership request for " + selectedChamaGroup.name;
-
-  document.getElementById("chamaMemberMessage").textContent = "";
-  showChamaView("chamaMemberView");
-});
-
-/* SUBMIT NEW MEMBERSHIP REQUEST */
-document.getElementById("chamaMemberForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
-
-  if (!this.reportValidity() || !selectedChamaGroup) return;
-
-  const name = document.getElementById("chamaMemberName").value.trim();
-  const phone = normalizeChamaPhone(
-    document.getElementById("chamaMemberPhone").value
-  );
-  const idType = document.getElementById("chamaMemberIdType").value;
-  const idNumber = document.getElementById("chamaMemberIdNumber").value.trim();
-  const result = document.getElementById("chamaMemberMessage");
-
-  const account = customers.find(customer =>
-    customer.phone === phone &&
-    customer.status === "ACTIVE"
-  );
-
-  if (!account) {
-    result.textContent =
-      "Register a WakaunduPay account first using this phone number.";
-    return;
-  }
-
-  if (
-    !sameText(account.name, name) ||
-    account.idType !== idType ||
-    !sameText(account.idNumber, idNumber)
-  ) {
-    result.textContent =
-      "Your name and identity details must match your WakaunduPay account.";
-    return;
-  }
-
-  const existing = chamaMembers.find(member =>
-    member.groupId === selectedChamaGroup.id &&
-    member.phone === account.phone
-  );
-
-  if (existing) {
-    result.textContent = existing.status === "PENDING"
-      ? "Your membership request is already awaiting approval."
-      : "You are already registered in this Chama.";
-    return;
-  }
-
-  const member = {
-    id: "MB" + Date.now(),
-    groupId: selectedChamaGroup.id,
-    groupName: selectedChamaGroup.name,
-    customerId: account.id,
-    name: account.name,
-    phone: account.phone,
-    idType: account.idType,
-    idNumber: account.idNumber,
-    role: "Member",
-    status: "PENDING",
-    created: new Date().toISOString()
-  };
-
-  chamaMembers.push(member);
-
-  if (!save("wakaunduChamaMembers", chamaMembers)) {
-    chamaMembers.pop();
-    result.textContent = "Could not save your membership request.";
-    return;
-  }
-
-  result.textContent =
-    "Your request has been submitted. Your status is PENDING until the Chairperson approves it.";
-
-  this.reset();
-  document.getElementById("memberChamaName").value =
-    selectedChamaGroup.name;
-});
-
-/* EXISTING CHAMA MEMBER LOGIN */
-document.getElementById("chamaLoginForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
-
-  if (!this.reportValidity() || !selectedChamaGroup) return;
-
-  const phone = normalizeChamaPhone(
-    document.getElementById("chamaLoginPhone").value
-  );
-
-  const pin = document.getElementById("chamaLoginPIN").value;
-  const result = document.getElementById("chamaLoginMessage");
-
-  const account = customers.find(customer =>
-    customer.phone === phone &&
-    customer.pin === pin &&
-    customer.status === "ACTIVE"
-  );
-
-  if (!account) {
-    result.textContent =
-      "Incorrect WakaunduPay phone number or PIN.";
-    return;
-  }
-
-  const member = chamaMembers.find(item =>
-    item.groupId === selectedChamaGroup.id &&
-    item.phone === account.phone
-  );
-
-  if (!member) {
-    result.textContent =
-      "You are not registered in this Chama. Submit a membership request first.";
-    return;
-  }
-
-  if (member.status !== "ACTIVE") {
-    result.textContent =
-      "Your membership is PENDING. Please wait for Chairperson approval.";
-    return;
-  }
-
-  // Establish the normal WakaunduPay member session
-  currentRole = "member";
-  currentCustomer = account;
-
-  // Establish the Chama session
-  currentChamaGroup = selectedChamaGroup;
-  currentChamaMember = member;
-
-  // Save the member and Chama session
-  saveLoginSession();
-
-  // Refresh member account information
-  updateReceivingDetails(account);
-  renderBalance();
-  renderHistory();
-
-  document.getElementById("chamaDashboardName").textContent =
-    currentChamaGroup.name;
-
-  document.getElementById("chamaLoggedInMember").textContent =
-    "Welcome " + member.name + " | Role: " + member.role;
-
-  renderChamaDashboard();
-
-  this.reset();
-  showChamaView("chamaDashboardView");
-});
-/* APPROVE MEMBERS — CHAIRPERSON ONLY */
-function approveChamaMember(memberId) {
-  if (!currentChamaGroup || !currentChamaMember ||
-      currentChamaMember.role !== "Chairperson") {
-    alert("Only the Chairperson can approve membership requests.");
-    return;
-  }
-
-  const member = chamaMembers.find(item =>
-    item.id === memberId &&
-    item.groupId === currentChamaGroup.id &&
-    item.status === "PENDING"
-  );
-
-  if (!member) {
-    alert("Pending membership request not found.");
-    return;
-  }
-
-  const previousRole = member.role;
-
-  member.status = "ACTIVE";
-  member.approvedBy = currentChamaMember.name;
-  member.approvedAt = new Date().toISOString();
-
-  if (!save("wakaunduChamaMembers", chamaMembers)) {
-    member.status = "PENDING";
-    member.role = previousRole;
-    delete member.approvedBy;
-    delete member.approvedAt;
-    alert("Approval could not be saved. Please try again.");
-    return;
-  }
-
-  renderChamaDashboard();
-  alert(member.name + " has been approved as " + member.role + ".");
+    } catch (error) {
+      chamaMessage(
+        "chamaRegistrationMessage",
+        error.message || "Chama registration failed."
+      );
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
 }
 
-/* DISPLAY CHAMA MEMBERS AND PENDING REQUESTS */
-function renderChamaDashboard() {
+/* OPEN MEMBERSHIP APPLICATION */
+const chamaNewMemberButton =
+  document.getElementById("chamaNewMemberButton");
+
+if (chamaNewMemberButton) {
+  chamaNewMemberButton.addEventListener("click", function() {
+    if (!requireChamaMember() || !selectedChamaGroup) return;
+
+    document.getElementById("memberChamaName").value =
+      selectedChamaGroup.name;
+
+    document.getElementById("memberSelectedGroup").textContent =
+      "Membership request for " + selectedChamaGroup.name;
+
+    chamaMessage("chamaMemberMessage", "");
+    showChamaView("chamaMemberView");
+  });
+}
+
+/* APPLY TO JOIN — IDENTITY COMES FROM AUTHENTICATED SESSION */
+const chamaMemberForm = document.getElementById("chamaMemberForm");
+
+if (chamaMemberForm) {
+  chamaMemberForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    if (!selectedChamaGroup || !requireChamaMember()) return;
+
+    const button = this.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+
+    chamaMessage("chamaMemberMessage", "Submitting membership request...");
+
+    try {
+      const response = await apiRequest("/api/chama/membership-requests", {
+        method: "POST",
+        body: JSON.stringify({
+          chamaId: selectedChamaGroup.id
+        })
+      });
+
+      if (!response || response.success !== true) {
+        throw new Error(response?.message || "Membership request was not confirmed.");
+      }
+
+      chamaMessage(
+        "chamaMemberMessage",
+        response.message || "Request submitted. Await chairperson approval."
+      );
+
+      this.reset();
+      document.getElementById("memberChamaName").value =
+        selectedChamaGroup.name;
+
+    } catch (error) {
+      chamaMessage(
+        "chamaMemberMessage",
+        error.message || "Could not submit membership request."
+      );
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+}
+
+/* LOAD GROUP MEMBERS FROM CLOUDFLARE */
+async function loadChamaMembers(groupId) {
+  const response = await apiRequest(
+    "/api/chama/members?chamaId=" + encodeURIComponent(groupId),
+    { method: "GET" }
+  );
+
+  if (!response || response.success !== true) {
+    throw new Error(response?.message || "Could not load Chama members.");
+  }
+
+  return Array.isArray(response.members)
+    ? response.members.map(normalizeChamaMember)
+    : [];
+}
+
+/* OPEN DASHBOARD USING EXISTING MEMBER SESSION */
+const chamaOpenDashboardButton =
+  document.getElementById("chamaOpenDashboardButton");
+
+if (chamaOpenDashboardButton) {
+  chamaOpenDashboardButton.addEventListener("click", async function() {
+    if (!selectedChamaGroup || !requireChamaMember()) return;
+
+    chamaMessage("chamaAccessStatus", "Verifying your Chama membership...");
+
+    try {
+      const members = await loadChamaMembers(selectedChamaGroup.id);
+
+      const membership = members.find(item =>
+        item.memberId === String(currentCustomer.id) &&
+        item.status === "ACTIVE"
+      );
+
+      if (!membership) {
+        const pending = members.some(item =>
+          item.memberId === String(currentCustomer.id) &&
+          item.status === "PENDING"
+        );
+
+        throw new Error(
+          pending
+            ? "Your membership request is pending chairperson approval."
+            : "You are not an active member of this Chama. Apply to join first."
+        );
+      }
+
+      currentChamaGroup = selectedChamaGroup;
+      currentChamaMember = membership;
+
+      document.getElementById("chamaDashboardName").textContent =
+        currentChamaGroup.name;
+
+      document.getElementById("chamaLoggedInMember").textContent =
+        "Member | " + (currentCustomer.phone || "");
+
+      await renderChamaDashboard();
+      showChamaView("chamaDashboardView");
+
+    } catch (error) {
+      chamaMessage(
+        "chamaAccessStatus",
+        error.message || "Could not open Chama dashboard."
+      );
+    }
+  });
+}
+
+/* APPROVE OR REJECT — WORKER MUST ENFORCE CHAIRPERSON AUTHORITY */
+async function decideChamaMembership(membershipId, decision) {
+  if (!requireChamaMember() || !currentChamaGroup) return;
+
+  if (
+    !currentChamaMember ||
+    currentChamaMember.role !== "chairperson"
+  ) {
+    alert("Only this group's chairperson can decide membership requests.");
+    return;
+  }
+
+  if (!membershipId || !["approve", "reject"].includes(decision)) return;
+
+  try {
+    const response = await apiRequest(
+      "/api/chama/members/" + encodeURIComponent(membershipId) + "/decision",
+      {
+        method: "POST",
+        body: JSON.stringify({ decision })
+      }
+    );
+
+    if (!response || response.success !== true) {
+      throw new Error(response?.message || "Membership decision was not saved.");
+    }
+
+    await renderChamaDashboard();
+    alert(response.message || "Membership decision saved.");
+
+  } catch (error) {
+    alert(error.message || "Could not update membership.");
+  }
+}
+
+/* DISPLAY MEMBERS, PENDING REQUESTS AND CONTRIBUTION OPTIONS */
+async function renderChamaDashboard() {
   if (!currentChamaGroup || !currentChamaMember) return;
 
   const container = document.getElementById("chamaGroupMembers");
-  container.replaceChildren();
-
-  const groupMembers = chamaMembers.filter(member =>
-    member.groupId === currentChamaGroup.id
-  );
-
-  groupMembers.forEach(member => {
-    const card = document.createElement("div");
-
-    card.style.cssText =
-      "background:#123f69;padding:12px;margin:8px 0;" +
-      "border:1px solid #c69a36;border-radius:10px;";
-
-    const details = document.createElement("p");
-    details.textContent =
-      member.name + " — " + member.role + " — " + member.status;
-
-    card.appendChild(details);
-
-    if (
-      member.status === "PENDING" &&
-      currentChamaMember.role === "Chairperson"
-    ) {
-      const approve = document.createElement("button");
-      approve.type = "button";
-      approve.className = "action";
-      approve.textContent = "Approve Member";
-      approve.dataset.approveMember = member.id;
-      card.appendChild(approve);
-    }
-
-    container.appendChild(card);
-  });
-
   const select = document.getElementById("contributionMember");
+  const contributionForm =
+    document.getElementById("chamaContributionForm");
+
+  if (!container || !select || !contributionForm) return;
+
+  container.textContent = "Loading verified group members...";
   select.replaceChildren();
 
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = "Select member";
-  select.appendChild(placeholder);
-
-  groupMembers.filter(member => member.status === "ACTIVE")
-  .forEach(member => {
-    const option = document.createElement("option");
-    option.value = member.id;
-    option.textContent = member.name;
-    select.appendChild(option);
-  });
-
-  const canRecord =
-    currentChamaMember.role === "Chairperson" ||
-    currentChamaMember.role === "Treasurer";
-
-  document.getElementById("chamaContributionForm").style.display =
-    canRecord ? "block" : "none";
-
-  renderChamaContributionHistory();
-}
-/* CHAMA CONTRIBUTIONS — SERVER-RECORDED ONLY */
-
-document.getElementById("chamaContributionForm")
-.addEventListener("submit", async function(event) {
-  event.preventDefault();
-
-  if (!this.reportValidity() || !currentChamaGroup) return;
-
-  const result = document.getElementById("chamaContributionMessage");
-
-  if (currentRole !== "member" || !currentCustomer) {
-    result.textContent = "Please log in as a WakaunduPay member.";
-    return;
-  }
-
-  if (
-    currentChamaMember.role !== "Chairperson" &&
-    currentChamaMember.role !== "Treasurer"
-  ) {
-    result.textContent =
-      "Only the Chairperson or Treasurer can record contributions.";
-    return;
-  }
-
-  const memberId =
-    document.getElementById("contributionMember").value;
-
-  const amount = Number(
-    document.getElementById("contributionAmount").value
-  );
-
-  const member = chamaMembers.find(item =>
-    item.id === memberId &&
-    item.groupId === currentChamaGroup.id &&
-    item.status === "ACTIVE"
-  );
-
-  if (!member || !Number.isSafeInteger(amount) || amount <= 0) {
-    result.textContent =
-      "Select an active member and enter a valid whole KSh amount.";
-    return;
-  }
-
-  const pin = verifyTransactionPIN("Chama Contribution");
-  if (!pin) return;
-
   try {
-    result.textContent = "Submitting contribution for server verification...";
+    const members = await loadChamaMembers(currentChamaGroup.id);
 
-    const response = await apiRequest("/api/chama/contributions", {
-      method: "POST",
-      body: JSON.stringify({
-        chamaId: currentChamaGroup.id,
-        contributionMemberId: member.id,
-        amount,
-        pin
-      })
-    });
+    container.replaceChildren();
 
-    if (!response || response.success !== true) {
-      throw new Error(
-        response?.message || "The server did not confirm this contribution."
-      );
+    if (!members.length) {
+      container.textContent = "No group members returned by the server.";
     }
 
-    result.textContent =
-      (response.message || "Contribution recorded by the server.") +
-      (response.reference ? " Reference: " + response.reference : "");
+    members.forEach(member => {
+      const card = document.createElement("div");
+      card.style.cssText =
+        "background:#123f69;padding:12px;margin:8px 0;" +
+        "border:1px solid #c69a36;border-radius:10px;";
 
-    this.reset();
+      const details = document.createElement("p");
+      details.textContent =
+        member.name + " — " + member.role + " — " + member.status;
+
+      card.appendChild(details);
+
+      if (
+        member.status === "PENDING" &&
+        currentChamaMember.role === "chairperson"
+      ) {
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.className = "action";
+        approve.textContent = "Approve";
+        approve.dataset.approveMember = member.id;
+
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.className = "back";
+        reject.textContent = "Reject";
+        reject.dataset.rejectMember = member.id;
+
+        card.append(approve, reject);
+      }
+
+      container.appendChild(card);
+    });
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Select approved member";
+    select.appendChild(placeholder);
+
+    members.filter(member => member.status === "ACTIVE")
+    .forEach(member => {
+      const option = document.createElement("option");
+
+      // Use the actual WakaunduPay member ID.
+      option.value = member.memberId;
+      option.textContent = member.name;
+
+      select.appendChild(option);
+    });
+
+    const canRecord =
+      currentChamaMember.role === "chairperson" ||
+      currentChamaMember.role === "treasurer";
+
+    contributionForm.style.display = canRecord ? "block" : "none";
+
     await renderChamaContributionHistory();
 
   } catch (error) {
-    result.textContent =
-      error.message || "Contribution was not recorded.";
+    container.textContent =
+      error.message || "Unable to load Chama members.";
   }
-});
+}
 
+/* CONTRIBUTIONS — SERVER RECORDED, NOT A REAL MONEY TRANSFER */
+const chamaContributionForm =
+  document.getElementById("chamaContributionForm");
 
-/* CHAMA CONTRIBUTION HISTORY — SERVER RECORDS */
+if (chamaContributionForm) {
+  chamaContributionForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
+    if (!this.reportValidity() || !currentChamaGroup) return;
+    if (!requireChamaMember()) return;
+
+    const result = document.getElementById("chamaContributionMessage");
+
+    if (
+      !currentChamaMember ||
+      !["chairperson", "treasurer"].includes(currentChamaMember.role)
+    ) {
+      result.textContent =
+        "Only the Chairperson or Treasurer can record contributions.";
+      return;
+    }
+
+    const memberId =
+      document.getElementById("contributionMember").value;
+
+    const amount = Number(
+      document.getElementById("contributionAmount").value
+    );
+
+    if (!memberId || !Number.isSafeInteger(amount) || amount <= 0) {
+      result.textContent = "Select an approved member and enter a valid amount.";
+      return;
+    }
+
+    const pin = verifyTransactionPIN("Chama Contribution");
+    if (!pin) return;
+
+    const button = this.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+
+    try {
+      result.textContent = "Submitting contribution for server verification...";
+
+      const response = await apiRequest("/api/chama/contributions", {
+        method: "POST",
+        body: JSON.stringify({
+          chamaId: currentChamaGroup.id,
+          contributionMemberId: memberId,
+          amount,
+          pin
+        })
+      });
+
+      if (!response || response.success !== true) {
+        throw new Error(
+          response?.message || "The server did not confirm this contribution."
+        );
+      }
+
+      result.textContent =
+        (response.message || "Contribution request recorded.") +
+        (response.reference ? " Reference: " + response.reference : "");
+
+      this.reset();
+      await renderChamaContributionHistory();
+
+    } catch (error) {
+      result.textContent =
+        error.message || "Contribution was not recorded.";
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+}
+
+/* EXISTING SERVER-BACKED CONTRIBUTION HISTORY — PRESERVED */
 async function renderChamaContributionHistory() {
   const history = document.getElementById("chamaContributionHistory");
   if (!history || !currentChamaGroup) return;
@@ -4331,9 +4352,7 @@ async function renderChamaContributionHistory() {
     );
 
     if (!response || response.success !== true) {
-      throw new Error(
-        response?.message || "Could not load contribution history."
-      );
+      throw new Error(response?.message || "Could not load contribution history.");
     }
 
     const records = Array.isArray(response.contributions)
@@ -4349,7 +4368,6 @@ async function renderChamaContributionHistory() {
 
     records.forEach(item => {
       const entry = document.createElement("div");
-
       entry.style.cssText =
         "background:#123f69;padding:12px;margin:8px 0;" +
         "border:1px solid #c69a36;border-radius:10px;";
@@ -4383,57 +4401,32 @@ async function renderChamaContributionHistory() {
       error.message || "Unable to load contribution history.";
   }
 }
-/* LOGOUT OF CHAMA */
-document.getElementById("chamaLogoutButton")
-.addEventListener("click", function() {
-  currentChamaGroup = null;
-  currentChamaMember = null;
-  selectedChamaGroup = null;
 
-  showChamaView("chamaMainMenu");
-});
+/* RETURN TO CHAMA LIST — DOES NOT LOG OUT OF WAKAÛNDŪ PAY */
+const chamaLogoutButton =
+  document.getElementById("chamaLogoutButton");
 
-/* PRINT CHAMA CERTIFICATE */
-document.getElementById("certificatePrint")
-.addEventListener("click", function() {
-  window.print();
-});
-
-/* INITIAL CHAMA DIRECTORY */
-renderChamaDirectory();
-
-/* VERIFY CHAMA CERTIFICATE — SAFE CONNECTION */
-const verifyButton = document.getElementById("verifyCertificateButton");
-
-if (verifyButton) {
-  verifyButton.addEventListener("click", function() {
-    const codeInput = document.getElementById("certificateCodeInput");
-    const result = document.getElementById("certificateVerificationResult");
-
-    if (!codeInput || !result) return;
-
-    const enteredCode = codeInput.value.trim().toUpperCase();
-
-    if (!enteredCode) {
-      result.textContent = "Please enter a verification code.";
-      return;
-    }
-
-    const certificate = chamaCertificates.find(item =>
-      item.verificationCode.toUpperCase() === enteredCode
-    );
-
-    if (!certificate || certificate.status !== "ACTIVE") {
-      result.textContent = "Certificate not found or not active.";
-      return;
-    }
-
-    result.textContent =
-      "VERIFIED: " + certificate.chamaName +
-      " | Chairperson: " + certificate.chairpersonName +
-      " | Certificate: " + certificate.certificateNumber;
+if (chamaLogoutButton) {
+  chamaLogoutButton.addEventListener("click", function() {
+    currentChamaGroup = null;
+    currentChamaMember = null;
+    selectedChamaGroup = null;
+    showChamaView("chamaMainMenu");
   });
 }
+
+/* PRINT REGISTRATION CERTIFICATE */
+const certificatePrint =
+  document.getElementById("certificatePrint");
+
+if (certificatePrint) {
+  certificatePrint.addEventListener("click", function() {
+    window.print();
+  });
+}
+
+/* INITIAL SERVER DIRECTORY */
+loadChamaGroups();
 
 /* WAKauNduPAY — SERVER-VERIFIED TRANSACTION PIN */
 
