@@ -769,16 +769,14 @@ main {
     min-height: 60px;
     font-size: 10px;
   }
-}
-
-/* STRICT PANEL VISIBILITY CONTROL */
+   }
+   /* PANEL VISIBILITY */
 main > .panel {
-  display: none !important;
+  display: none;
 }
 
-/* Only show a panel explicitly opened by the app */
 main > .panel[style*="display: block"] {
-  display: block !important;
+  display: block;
 }
 </style>
 </head>
