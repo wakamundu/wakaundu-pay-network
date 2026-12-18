@@ -565,6 +565,103 @@ main {
     padding:14px 10px;
   }
 }
+  
+/* WAKAÛNDŪ PAY GLOBAL — GRAPHICAL PUBLIC ACCESS BACKGROUND */
+
+#publicPortal {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: calc(100svh - 70px);
+  padding: clamp(22px, 5vh, 54px) clamp(12px, 3vw, 28px) 30px !important;
+  border: 1px solid rgba(214,173,69,.8);
+  border-radius: 18px;
+  overflow: hidden;
+  background-color: #071b2e;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(4,15,29,.22),
+      rgba(4,15,29,.12) 48%,
+      rgba(4,15,29,.55)
+    ),
+    url("https://raw.githubusercontent.com/wakamundu/wakaundu-pay-network/main/bac3199661fb8debde922e2d6bd50fec91585cf6c3b2ebb43c69f9151b024e16_1.png");
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  box-shadow: 0 12px 35px rgba(0,0,0,.35);
+}
+
+#publicPortal > h2,
+#publicPortal > p {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 8px 14px;
+  border: 1px solid rgba(214,173,69,.65);
+  border-radius: 12px;
+  background: rgba(7,27,46,.82);
+  text-shadow: 0 2px 5px #000;
+}
+
+#publicPortal > div {
+  position: relative;
+  z-index: 2;
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 12px !important;
+  width: min(100%, 440px);
+  margin: auto auto 0;
+}
+
+#publicPortal .register-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 2px solid #d6ad45;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(
+    135deg,
+    rgba(18,63,105,.96),
+    rgba(7,27,46,.97)
+  );
+  box-shadow:
+    0 5px 16px rgba(0,0,0,.38),
+    inset 0 1px rgba(255,255,255,.12);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .35px;
+  text-align: center;
+}
+
+#publicPortal .register-btn:active {
+  transform: scale(.985);
+  background: linear-gradient(135deg,#c69a36,#123f69);
+}
+
+@media (max-width: 480px) {
+  #publicPortal {
+    min-height: calc(100svh - 58px);
+    border-radius: 12px;
+    padding: 18px 10px 22px !important;
+    background-position: center center;
+  }
+
+  #publicPortal .register-btn {
+    min-height: 54px;
+    font-size: 13px;
+  }
+}
 </style>
 </head>
 <body>
