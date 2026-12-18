@@ -2507,66 +2507,132 @@ async function addTransaction(service, amount, details = {}) {
 
   return response;
 }
-  
-  /* TRANSACTION HISTORY */
 
-  if (method === "GET" && path === "/api/transactions") {
-    const session = await authenticate(request, db);
+/* TRANSACTION HISTORY — CLOUDFLARE RECORDS ONLY */
 
-    let result;
+async function renderHistory() {
+  const list = document.getElementById("transactionList");
+  if (!list) return;
 
-    if (session.role === "member") {
-      result = await db.prepare(`
-        SELECT
-          t.*,
-          m.full_name AS sender_name,
-          m.phone AS sender_phone
-        FROM wp_transactions t
-        LEFT JOIN wp_members m ON m.id = t.member_id
-        WHERE t.member_id = ?
-        ORDER BY t.created_at DESC
-        LIMIT 100
-      `).bind(session.member_id).all();
+  list.replaceChildren();
 
-    } else {
-      result = await db.prepare(`
-        SELECT
-          t.*,
-          m.full_name AS sender_name,
-          m.phone AS sender_phone
-        FROM wp_transactions t
-        LEFT JOIN wp_members m ON m.id = t.member_id
-        ORDER BY t.created_at DESC
-        LIMIT 100
-      `).all();
+  if (!currentRole || !sessionStorage.getItem("wakaunduApiToken")) {
+    list.textContent = "Please log in to view verified transaction history.";
+    return;
+  }
+
+  list.textContent = "Loading verified transaction records...";
+
+  try {
+    const response = await apiRequest("/api/transactions", {
+      method: "GET"
+    });
+
+    if (!response || response.success !== true) {
+      throw new Error(
+        response?.message || "Could not load server transaction records."
+      );
     }
 
-    const transactions = (result.results || []).map(item => {
-      let details = {};
+    const records = Array.isArray(response.transactions)
+      ? response.transactions
+      : Array.isArray(response.records)
+        ? response.records
+        : [];
 
-      try {
-        details = JSON.parse(item.description || "{}");
-      } catch (error) {
-        details = {
-          note: item.description || ""
-        };
-      }
+    list.replaceChildren();
 
-      return {
-        ...item,
-        recipient_name: details.recipientName || "",
-        recipient_phone: details.recipientPhone || "",
-        destination: details.destination || "",
-        destination_name: details.destinationName || "",
-        description: details.note || ""
-      };
+    if (records.length === 0) {
+      list.textContent = "No server-recorded transactions are available.";
+      return;
+    }
+
+    records.forEach(item => {
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "background:#123f69;padding:14px;margin:10px 0;" +
+        "border:1px solid #c69a36;border-radius:10px;";
+
+      const type = item.transaction_type ||
+        item.transactionType ||
+        item.service ||
+        "Transaction";
+
+      const reference = item.reference || item.id || "Not available";
+
+      const amountValue = Number(item.amount || 0);
+
+      const senderName = item.sender_name ||
+        item.senderName ||
+        item.ownerName ||
+        "Not recorded";
+
+      const senderPhone = item.sender_phone ||
+        item.senderPhone ||
+        item.ownerPhone ||
+        "";
+
+      const recipientName = item.recipient_name ||
+        item.recipientName ||
+        "";
+
+      const recipientPhone = item.recipient_phone ||
+        item.recipientPhone ||
+        "";
+
+      const statusValue = item.status || "UNKNOWN";
+
+      const dateValue = item.created_at ||
+        item.createdAt ||
+        item.date ||
+        "";
+
+      const heading = document.createElement("strong");
+      heading.textContent = String(type).toUpperCase();
+
+      const sender = document.createElement("p");
+      sender.textContent =
+        "FROM: " + senderName +
+        (senderPhone ? " (" + senderPhone + ")" : "");
+
+      const destination = document.createElement("p");
+      destination.textContent =
+        "TO: " +
+        (recipientName || item.destination || item.destination_name ||
+          "Not recorded") +
+        (recipientPhone ? " (" + recipientPhone + ")" : "");
+
+      const amount = document.createElement("p");
+      amount.textContent =
+        "AMOUNT: KSh " + amountValue.toLocaleString("en-KE");
+
+      const ref = document.createElement("small");
+      ref.textContent = "Reference: " + reference;
+
+      const date = document.createElement("p");
+      date.textContent = dateValue
+        ? "Date: " + new Date(dateValue).toLocaleString("en-KE")
+        : "Date: Not recorded";
+
+      const status = document.createElement("p");
+      status.textContent = "Status: " + statusValue;
+
+      card.append(heading, sender, destination, amount, ref, date, status);
+      list.appendChild(card);
     });
 
-    return json({
-      success: true,
-      transactions
-    });
-  }    
+  } catch (error) {
+    list.replaceChildren();
+
+    const message = document.createElement("p");
+    message.textContent =
+      error.message || "Unable to retrieve server transaction history.";
+
+    list.appendChild(message);
+  }
+}
+     
 /* CREATE MANAGING DIRECTOR DASHBOARD */
 const mdDashboard = document.createElement("section");
 mdDashboard.id = "md-dashboard";
