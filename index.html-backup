@@ -14,6 +14,7 @@
 <title>Wakaûndū Pay Network Africa</title>
 
 <style>
+   
 * {
   box-sizing: border-box;
 }
@@ -36,7 +37,10 @@ main {
   margin: auto;
   padding: 6px;
   min-height: 0;
+  height: auto !important;
+  overflow: visible !important;
 }
+
 .top-header {
   flex: 0 0 auto;
   background: linear-gradient(135deg, #071b2e, #123f69);
@@ -46,6 +50,94 @@ main {
   border-bottom: 3px solid #c69a36;
   border-radius: 0 0 10px 10px;
 }
+
+/* PUBLIC LOGIN ARTWORK */
+#publicPortal {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  min-height: calc(100svh - 70px);
+  padding: 0 !important;
+  border: 1px solid rgba(214,173,69,.8);
+  border-radius: 18px;
+  overflow: hidden;
+  background-color: #071b2e;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(4,15,29,.12),
+      rgba(4,15,29,.08) 48%,
+      rgba(4,15,29,.22)
+    ),
+    url("https://raw.githubusercontent.com/wakamundu/wakaundu-pay-network/main/bac3199661fb8debde922e2d6bd50fec91585cf6c3b2ebb43c69f9151b024e16_1.png");
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  box-shadow: 0 12px 35px rgba(0,0,0,.35);
+}
+
+#publicPortal > h2,
+#publicPortal > p {
+  display: none !important;
+}
+
+#publicPortal > div {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 5;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#publicPortal .register-btn {
+  position: absolute !important;
+  left: 3% !important;
+  width: 94% !important;
+  height: 9.3% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  opacity: 0 !important;
+  cursor: pointer;
+  transform: none !important;
+}
+
+#publicPortal .register-btn:nth-child(1) {
+  top: 58.7% !important;
+}
+
+#publicPortal .register-btn:nth-child(2) {
+  top: 66.5% !important;
+}
+
+#publicPortal .register-btn:nth-child(3) {
+  top: 75.0% !important;
+}
+
+#publicPortal .register-btn:focus-visible {
+  opacity: 1 !important;
+  outline: 3px solid #f3c64e !important;
+}
+
+@media (max-width: 480px) {
+  #publicPortal {
+    min-height: calc(100svh - 58px);
+    border-radius: 12px;
+    background-position: center center;
+    background-size: 100% 100%;
+  }
+}
+
 /* GENERAL FORM ELEMENTS */
 label {
   display: block;
@@ -54,7 +146,9 @@ label {
   color: #f3c64e;
 }
 
-input, select, textarea {
+input,
+select,
+textarea {
   width: 100%;
   padding: 12px;
   border: 1px solid #c69a36;
@@ -74,7 +168,9 @@ button {
   cursor: pointer;
 }
 
-.action, .back, .register-btn {
+.action,
+.back,
+.register-btn {
   background: linear-gradient(135deg, #123f69, #071b2e);
   color: #fff;
   border: 1px solid #c69a36;
@@ -86,7 +182,9 @@ button {
   box-shadow: 0 5px 14px rgba(0,0,0,.25);
 }
 
-.action:active, .back:active, .register-btn:active {
+.action:active,
+.back:active,
+.register-btn:active {
   background: linear-gradient(135deg, #c69a36, #e6c46a);
   color: #071b2e;
   transform: scale(.97);
@@ -94,20 +192,21 @@ button {
 
 .back {
   width: 100%;
-  margin-top: 18px;
+  margin-top: 6px;
 }
 
 .register-btn {
   min-height: 65px;
   width: 100%;
 }
-/* GENERAL TWO-COLUMN SERVICE GRID */
+
+/* ORIGINAL TWO-COLUMN SERVICE GRID */
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 7px;
   width: 100%;
-  margin: 18px auto;
+  margin: 8px 0;
   align-items: stretch;
 }
 
@@ -120,11 +219,15 @@ button {
   justify-content: center;
   gap: 8px;
   text-align: center;
-  line-height: 1.4;
-  box-sizing: border-box;
-  min-height: 65px;
+  line-height: 1.2;
+  min-height: 42px;
+  padding: 8px 5px;
+  margin: 3px 0;
+  font-size: 11px;
+  border-radius: 9px;
 }
-/* COMPACT HEADER AND SHARED PANEL STYLES */
+
+/* SHARED PANEL STYLES */
 .panel h2 {
   font-size: 17px;
   margin: 5px 0;
@@ -140,12 +243,6 @@ button {
   font-size: 12px;
 }
 
-.grid {
-  gap: 7px;
-  margin: 8px 0;
-}
-
-.grid button,
 .action,
 .back {
   min-height: 42px;
@@ -178,11 +275,6 @@ textarea {
   min-height: 50px;
 }
 
-.back {
-  width: 100%;
-  margin-top: 6px;
-}
-
 #memberDashboardContent .grid {
   gap: 6px;
   margin: 7px 0;
@@ -197,6 +289,8 @@ textarea {
 footer {
   display: none;
 }
+
+/* MEMBER HEADER */
 .top-header #loggedInDisplay {
   display: flex;
   align-items: center;
@@ -212,8 +306,8 @@ footer {
   background: #071b2e;
   color: #f3c64e;
   text-align: left;
-  box-sizing: border-box;
 }
+
 /* CLICKABLE DASHBOARD ARTWORK */
 #dashboardArtwork {
   position: relative;
@@ -348,7 +442,8 @@ footer {
     display: none !important;
   }
 }
-/* RESTORE NORMAL PAGE SCROLL AND MEMBER BACK BUTTON */
+
+/* RESTORE ORIGINAL PAGE SCROLL */
 html,
 body {
   height: auto !important;
@@ -372,7 +467,7 @@ main {
   min-height: 100vh !important;
   max-height: none !important;
   overflow: visible !important;
-  padding-bottom: 30px !important;
+  padding: 8px 8px 30px !important;
 }
 
 #memberDashboardContent .back {
@@ -380,9 +475,8 @@ main {
   display: block !important;
   margin: 15px 0 !important;
 }
-/* WAKAÛNDŪ PAY — IDENTITY HEADER CONTROL */
 
-/* CEO, MD and member identity cards */
+/* IDENTITY HEADER CONTROL */
 .top-header #identityHeaderContent {
   width: 100%;
   max-width: 460px;
@@ -391,7 +485,6 @@ main {
   box-sizing: border-box;
 }
 
-/* Compact management identity cards */
 .top-header #ceoIdentityCard,
 .top-header #mdIdentityCard {
   display: none;
@@ -412,7 +505,6 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* CEO and MD profile photos */
 .top-header #ceoProfilePhoto,
 .top-header #mdProfilePhoto {
   display: block;
@@ -424,7 +516,6 @@ main {
   border-radius: 50%;
 }
 
-/* Management identity text */
 .top-header #ceoLoggedInDisplay,
 .top-header #mdLoggedInDisplay {
   color: #f3c64e;
@@ -434,7 +525,6 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* Member identity in the same top header */
 .top-header #loggedInDisplay {
   display: none;
   align-items: center;
@@ -456,7 +546,6 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* Member and dashboard headings */
 #memberDashboardContent > h3,
 #ceo-dashboard > h2,
 #md-dashboard > h2 {
@@ -464,6 +553,224 @@ main {
   color: #d6ad45;
   margin: 8px 0;
 }
+
+/* PREMIUM MEMBER LOGIN AND REGISTRATION */
+#member-login,
+#register,
+#forgot-pin {
+  max-width: 520px;
+  margin: 18px auto;
+  padding: 20px 16px;
+  border: 1px solid #c69a36;
+  border-radius: 19px;
+  background: linear-gradient(155deg,#123f69,#071b2e 72%);
+  box-shadow: 0 12px 32px rgba(0,0,0,.35);
+}
+
+#member-login h2,
+#register h2,
+#forgot-pin h2 {
+  color: #f3c64e;
+  text-align: center;
+  font-size: 21px;
+  margin: 8px 0 18px;
+}
+
+#member-login form,
+#register form,
+#forgot-pin form {
+  background: rgba(255,255,255,.045);
+  padding: 14px;
+  border: 1px solid rgba(198,154,54,.35);
+  border-radius: 14px;
+}
+
+#member-login label,
+#register label,
+#forgot-pin label {
+  color: #f3c64e;
+  font-size: 13px;
+  margin: 12px 0 6px;
+}
+
+#member-login input,
+#register input,
+#register select,
+#forgot-pin input {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px;
+  border: 1px solid #c69a36;
+  border-radius: 10px;
+  background: #fff;
+  color: #071b2e;
+  font-size: 15px;
+}
+
+#member-login button[type="submit"],
+#register button[type="submit"],
+#forgot-pin button[type="submit"] {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 15px;
+  border: 1px solid #f3c64e;
+  border-radius: 11px;
+  background: linear-gradient(135deg,#f3c64e,#c69a36);
+  color: #071b2e;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+#member-login .back,
+#register .back,
+#forgot-pin .back {
+  width: 100%;
+  margin-top: 12px;
+}
+
+#member-login p,
+#register small,
+#forgot-pin p {
+  line-height: 1.6;
+}
+
+#memberLoginMessage,
+#registrationMessage,
+#forgotPINMessage {
+  color: #f3c64e;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+#register #registrationPhotoPreview {
+  border: 2px solid #f3c64e;
+  box-shadow: 0 0 12px rgba(243,198,78,.2);
+}
+
+/* COMPACT MEMBER HOME */
+#memberDashboardContent {
+  color: #fff;
+  width: 100%;
+  max-width: 850px;
+  margin: 0 auto;
+}
+
+#memberDashboardContent .wp-welcome {
+  padding: 9px 11px;
+  margin: 4px 0 8px;
+  border: 1px solid #c69a36;
+  border-radius: 12px;
+  background: linear-gradient(135deg,#123f69,#071b2e);
+}
+
+#memberDashboardContent .wp-eyebrow {
+  color: #f3c64e;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+#memberDashboardContent .wp-welcome h2 {
+  color: white;
+  font-size: 15px;
+  margin: 3px 0;
+}
+
+#memberDashboardContent .wp-welcome p,
+#memberDashboardContent .wp-section-title {
+  display: none;
+}
+
+#memberDashboardContent .wp-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 7px;
+  margin: 7px 0 10px;
+}
+
+#memberDashboardContent .wp-balance-card {
+  min-width: 0;
+  padding: 8px 6px;
+  border: 1px solid #c69a36;
+  border-radius: 10px;
+  background: linear-gradient(145deg,#123f69,#071b2e);
+  text-align: center;
+}
+
+#memberDashboardContent .wp-balance-card small {
+  color: #f3c64e;
+  font-size: 9px;
+  font-weight: bold;
+}
+
+#memberDashboardContent .wp-balance-card h3 {
+  color: white;
+  font-size: 15px;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+
+#memberDashboardContent .wp-service-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 7px;
+  margin: 0;
+}
+
+#memberDashboardContent .wp-service-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 66px;
+  margin: 0;
+  padding: 7px 3px;
+  border: 1px solid #b98e35;
+  border-radius: 11px;
+  background: linear-gradient(145deg,#123f69,#071b2e);
+  color: white;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 3px 9px rgba(0,0,0,.2);
+}
+
+#memberDashboardContent .wp-service-grid button:active {
+  transform: scale(.97);
+  background: #c69a36;
+  color: #071b2e;
+}
+
+#memberDashboardContent #message {
+  margin: 8px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media(max-width: 380px) {
+  #member-login,
+  #register,
+  #forgot-pin {
+    padding: 14px 10px;
+  }
+
+  #memberDashboardContent {
+    padding: 6px 5px 14px !important;
+  }
+
+  #memberDashboardContent .wp-service-grid {
+    gap: 5px;
+  }
+
+  #memberDashboardContent .wp-service-grid button {
+    min-height: 60px;
+    font-size: 10px;
+  }
+}
+
 </style>
 </head>
 <body>
