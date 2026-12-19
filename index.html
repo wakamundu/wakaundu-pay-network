@@ -3879,6 +3879,11 @@ if (chamaRegistrationForm) {
     const name = document.getElementById("chamaName").value.trim();
 
     if (!name) return;
+     
+     const purpose =
+  document.getElementById("chamaPurpose").value.trim();
+
+if (!purpose) return;
 
     const button = this.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
@@ -4354,9 +4359,6 @@ if (certificatePrint) {
     window.print();
   });
 }
-
-/* INITIAL SERVER DIRECTORY */
-loadChamaGroups();
 
 /* WAKauNduPAY — SERVER-VERIFIED TRANSACTION PIN */
 
