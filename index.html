@@ -1466,8 +1466,9 @@ async function loadCentralAdminReports() {
     <p>🏦 Bank Transfers</p>
     <p>🌍 Global Transfers</p>
   </div>
-
-  <p id="receiveMessage">Live incoming payments.</p>
+<p id="receiveMessage">
+  Incoming payment services are awaiting payment-provider integration.
+</p>
   <button class="back" data-home>Back to Home</button>
 </section>
 
@@ -1854,8 +1855,7 @@ async function loadCentralAdminReports() {
         <option>Agent</option>
         <option>Other</option>
       </select>
-      <button class="action" type="submit">Record Demo Deposit</button>
-    </form>
+<button class="action" type="submit">Submit Deposit Request</button>
     <p class="result"></p>
   </div>
 
@@ -2488,13 +2488,13 @@ function clearLoginSession() {
 /* UPDATE RECEIVING DETAILS */
 function updateReceivingDetails(customer) {
   document.getElementById("receiveAccountName").textContent =
-    customer.name;
+    customer.full_name || customer.name || "Member";
 
   document.getElementById("receiveAccountNumber").textContent =
-    "Demo account number: " + customer.id;
+    "Member ID: " + (customer.id || "Not available");
 
   document.getElementById("receiveAccountPhone").textContent =
-    "Registered phone: " + customer.phone;
+    "Registered phone: " + (customer.phone || "Not available");
 }
 /* WAKAÛNDŪ PAY — SERVER-VERIFIED TRANSACTIONS AND HISTORY */
 
