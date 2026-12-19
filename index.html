@@ -3885,6 +3885,7 @@ if (!purpose) return;
   chamaName: name,
   purpose: purpose
 })
+});
       if (!response || response.success !== true || !response.group) {
         throw new Error(response?.message || "Chama registration was not confirmed.");
       }
