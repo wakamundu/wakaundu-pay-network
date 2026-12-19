@@ -6521,11 +6521,15 @@ overflow-x: hidden;
 </style>
 
 <script>
+
 (function () {
   const adminPanel = document.getElementById("management-admin");
-  if (!adminPanel) return;
+  const main = document.querySelector("main");
+
+  if (!adminPanel || !main) return;
 
   const adminGrid = adminPanel.querySelector(".grid");
+
   if (adminGrid && !document.getElementById("openWorkflowOversight")) {
     const button = document.createElement("button");
     button.type = "button";
@@ -6536,8 +6540,7 @@ overflow-x: hidden;
     adminGrid.prepend(button);
   }
 
-  const main = document.querySelector("main");
-  if (!main || document.getElementById("management-workflows")) return;
+  if (document.getElementById("management-workflows")) return;
 
   const panel = document.createElement("section");
   panel.id = "management-workflows";
@@ -6545,83 +6548,70 @@ overflow-x: hidden;
 
   panel.innerHTML = `
     <button type="button" class="workflow-close"
-      data-open="management-admin">✕ CLOSE — BACK TO MANAGEMENT</button>
+      data-open="management-admin">
+      ✕ CLOSE — BACK TO MANAGEMENT
+    </button>
+
     <h2>WORKFLOW OVERSIGHT</h2>
-    <p style="font-size:11px;margin:4px 0">
-      Management activity and saved platform requests.
-    </p>
+    <p>Central platform activity and customer requests.</p>
+
+    <button type="button" id="workflowRefresh" class="action">
+      ↻ REFRESH CENTRAL RECORDS
+    </button>
+
     <div class="workflow-stats">
-      <div class="workflow-stat">PENDING<strong id="wfPending">0</strong></div>
-      <div class="workflow-stat">IN PROGRESS<strong id="wfProgress">0</strong></div>
-      <div class="workflow-stat">COMPLETED<strong id="wfCompleted">0</strong></div>
-      <div class="workflow-stat">FAILED / REJECTED<strong id="wfFailed">0</strong></div>
+      <div class="workflow-stat">PENDING
+        <strong id="wfPending">0</strong>
+      </div>
+      <div class="workflow-stat">IN PROGRESS
+        <strong id="wfProgress">0</strong>
+      </div>
+      <div class="workflow-stat">COMPLETED
+        <strong id="wfCompleted">0</strong>
+      </div>
+      <div class="workflow-stat">FAILED / REJECTED
+        <strong id="wfFailed">0</strong>
+      </div>
     </div>
+
+    <p id="workflowMessage" aria-live="polite">
+      Central records have not yet been loaded.
+    </p>
+
     <div id="workflowRecordList" class="workflow-list"></div>
+
     <div class="workflow-pages">
       <button type="button" id="workflowPrevious">← PREVIOUS</button>
       <button type="button" id="workflowNext">NEXT →</button>
     </div>
-    <p id="workflowPageLabel" style="font-size:10px;text-align:center"></p>
+
+    <p id="workflowPageLabel"></p>
     <p style="font-size:10px;color:#d6ad45">
-      Records shown are saved in this browser. They are not yet a
-      shared, live central management feed across devices.
+      Records are requested from the authenticated central API.
+      No browser-stored financial records are used.
     </p>
   `;
 
   main.appendChild(panel);
 
+  let records = [];
   let workflowPage = 0;
   const pageSize = 4;
 
-  function readRecords(key) {
-    try {
-      const value = JSON.parse(localStorage.getItem(key) || "[]");
-      return Array.isArray(value) ? value : [];
-    } catch (error) {
-      return [];
-    }
-  }
+  const byId = id => document.getElementById(id);
 
-  function classify(record, defaultStatus) {
-    const status = String(
-      record.status || record.state || defaultStatus || ""
-    ).toUpperCase();
+  function classify(status) {
+    status = String(status || "").toUpperCase();
 
     if (/REJECT|FAIL|CANCEL|ERROR/.test(status)) return "failed";
-    if (/COMPLETE|SUCCESS|APPROVED|PAID|ACTIVE/.test(status)) return "completed";
+    if (/COMPLETE|SUCCESS|APPROVED|PAID/.test(status)) return "completed";
     if (/PROCESS|PROGRESS|REVIEW|HANDLING/.test(status)) return "progress";
     if (/PENDING|WAIT|SUBMITTED|REQUEST/.test(status)) return "pending";
+
     return "other";
   }
 
-  function collectWorkflows() {
-    const sources = [
-      ["Transaction", "wakaunduTransactions", "Recorded"],
-      ["Chama registration", "wakaunduChamas", "Recorded"],
-      ["Chama member activity", "wakaunduChamaMembers", "Recorded"],
-      ["Chama contribution", "wakaunduChamaContributions", "Recorded"],
-      ["PIN reset request", "wakaunduPINResetRequests", "PENDING"],
-      ["Customer care request", "wakaunduCallbacks", "PENDING"]
-    ];
-
-    const records = [];
-
-    sources.forEach(([type, key, defaultStatus]) => {
-      readRecords(key).forEach(item => {
-        records.push({
-          type,
-          item,
-          category: classify(item, defaultStatus)
-        });
-      });
-    });
-
-    return records.reverse();
-  }
-
-  function renderWorkflows() {
-    const records = collectWorkflows();
-
+  function render() {
     const counts = {
       pending: 0,
       progress: 0,
@@ -6630,17 +6620,16 @@ overflow-x: hidden;
     };
 
     records.forEach(record => {
-      if (counts[record.category] !== undefined) {
-        counts[record.category]++;
-      }
+      const category = classify(record.status);
+      if (counts[category] !== undefined) counts[category]++;
     });
 
-    document.getElementById("wfPending").textContent = counts.pending;
-    document.getElementById("wfProgress").textContent = counts.progress;
-    document.getElementById("wfCompleted").textContent = counts.completed;
-    document.getElementById("wfFailed").textContent = counts.failed;
+    byId("wfPending").textContent = counts.pending;
+    byId("wfProgress").textContent = counts.progress;
+    byId("wfCompleted").textContent = counts.completed;
+    byId("wfFailed").textContent = counts.failed;
 
-    const list = document.getElementById("workflowRecordList");
+    const list = byId("workflowRecordList");
     list.replaceChildren();
 
     const pages = Math.max(1, Math.ceil(records.length / pageSize));
@@ -6654,69 +6643,124 @@ overflow-x: hidden;
     if (!visible.length) {
       const empty = document.createElement("div");
       empty.className = "workflow-record";
-      empty.textContent = "No saved workflow records found yet.";
+      empty.textContent = "No central workflow records returned.";
       list.appendChild(empty);
     }
 
     visible.forEach(record => {
-      const item = record.item;
       const card = document.createElement("div");
       card.className = "workflow-record";
 
       const title = document.createElement("strong");
-      title.textContent = record.type;
+      title.textContent = record.type || "Platform activity";
 
       const status = document.createElement("div");
-      status.textContent = "Status: " +
-        (item.status || item.state || "Recorded — status not set");
+      status.textContent = "Status: " + (record.status || "Not specified");
 
-      const person = document.createElement("div");
-      person.textContent = "Member / Reference: " +
-        (item.name || item.customerName || item.phone ||
-         item.reference || item.id || "Not recorded");
+      const reference = document.createElement("div");
+      reference.textContent = "Reference: " +
+        (record.reference || record.id || "Not recorded");
+
+      const member = document.createElement("div");
+      member.textContent = "Member: " +
+        (record.member || record.phone || "Not specified");
 
       const date = document.createElement("div");
       date.textContent = "Date: " +
-        (item.date || item.createdAt || item.timestamp ||
-         item.registrationDate || "Not recorded");
+        (record.createdAt || record.date || "Not specified");
 
-      card.append(title, status, person, date);
+      const details = document.createElement("div");
+      details.textContent = record.details || "";
+
+      card.append(title, status, reference, member, date, details);
       list.appendChild(card);
     });
 
-    document.getElementById("workflowPageLabel").textContent =
+    byId("workflowPageLabel").textContent =
       "Page " + (workflowPage + 1) + " of " + pages +
-      " • " + records.length + " saved records";
+      " • " + records.length + " central records";
 
-    document.getElementById("workflowPrevious").disabled =
-      workflowPage === 0;
-    document.getElementById("workflowNext").disabled =
-      workflowPage >= pages - 1;
+    byId("workflowPrevious").disabled = workflowPage === 0;
+    byId("workflowNext").disabled = workflowPage >= pages - 1;
   }
 
-  document.getElementById("workflowPrevious").addEventListener("click", () => {
+  async function loadWorkflows() {
+    const role = window.wakaunduWorkflowRole?.();
+
+    let endpoint;
+
+    if (role === "ceo") {
+      endpoint = "/api/ceo/workflow-oversight";
+    } else if (role === "md") {
+      endpoint = "/api/md/workflow-oversight";
+    } else {
+      byId("workflowMessage").textContent =
+        "Management login is required to view workflow oversight.";
+      return;
+    }
+
+    const refresh = byId("workflowRefresh");
+    refresh.disabled = true;
+    byId("workflowMessage").textContent =
+      "Loading central records from Wakaûndū Pay API...";
+
+    try {
+      if (typeof window.wakaunduWorkflowRequest !== "function") {
+        throw new Error("The main API connection is not available.");
+      }
+
+      const result = await window.wakaunduWorkflowRequest(endpoint);
+
+      if (!result || result.success !== true) {
+        throw new Error(result?.message || "Unable to load central records.");
+      }
+
+      records = Array.isArray(result.records)
+        ? result.records
+        : Array.isArray(result.items)
+          ? result.items
+          : [];
+
+      records.sort((a, b) =>
+        String(b.createdAt || b.date || "")
+          .localeCompare(String(a.createdAt || a.date || ""))
+      );
+
+      workflowPage = 0;
+      render();
+
+      byId("workflowMessage").textContent =
+        "Central records loaded successfully.";
+    } catch (error) {
+      records = [];
+      render();
+
+      byId("workflowMessage").textContent =
+        "Central records unavailable: " + error.message;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  byId("workflowRefresh").addEventListener("click", loadWorkflows);
+
+  byId("workflowPrevious").addEventListener("click", () => {
     if (workflowPage > 0) workflowPage--;
-    renderWorkflows();
+    render();
   });
 
-  document.getElementById("workflowNext").addEventListener("click", () => {
+  byId("workflowNext").addEventListener("click", () => {
     workflowPage++;
-    renderWorkflows();
+    render();
   });
-
-  const openButton = document.getElementById("openWorkflowOversight");
-  if (openButton) {
-    openButton.addEventListener("click", renderWorkflows);
-  }
 
   document.addEventListener("click", event => {
     if (event.target.closest('[data-open="management-workflows"]')) {
       workflowPage = 0;
-      renderWorkflows();
+      loadWorkflows();
     }
   });
 })();
 </script>
-
 </body>
 </html>
