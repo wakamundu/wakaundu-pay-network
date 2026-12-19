@@ -2175,45 +2175,59 @@ async function apiRequest(path, options = {}) {
   return data;
 }
 
+
+/* SERVER IS THE SOURCE OF TRUTH
+   Browser storage must not restore financial, customer or Chama records.
+   The authenticated session token remains in sessionStorage.
+*/
+
 function getSaved(key, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) : fallback;
-  } catch(error) {
-    return fallback;
-  }
+  return fallback;
 }
 
 function save(key, value) {
+  // Do not persist authoritative records in browser storage.
+  const serverOwnedKeys = [
+    "wakaunduCustomers",
+    "wakaunduTransactions",
+    "wakaunduWallets",
+    "wakaunduChamas",
+    "wakaunduChamaMembers",
+    "wakaunduChamaContributions",
+    "wakaunduChamaCertificates"
+  ];
+
+  if (serverOwnedKeys.includes(key)) return false;
+
   try {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
-  } catch(error) {
+  } catch (error) {
     return false;
   }
 }
 
-let customers = getSaved("wakaunduCustomers", []);
-let transactions = getSaved("wakaunduTransactions", []);
-let wallets = getSaved("wakaunduWallets", {});
+let customers = [];
+let transactions = [];
+let wallets = {};
 
 let currentRole = null;
 let currentCustomer = null;
-   
-// Shared connection for Workflow Oversight
+
+// Shared connection for Workflow Oversight.
 window.wakaunduWorkflowRole = () => currentRole;
 
-window.wakaunduWorkflowRequest = (path) =>
+window.wakaunduWorkflowRequest = path =>
   apiRequest(path, { method: "GET" });
-   
+
 let transactionPINVerified = false;
 let transactionPINAttempts = 0;
 let transactionPINLocked = false;
 
-let chamaGroups = getSaved("wakaunduChamas", []);
-let chamaMembers = getSaved("wakaunduChamaMembers", []);
-let chamaContributions = getSaved("wakaunduChamaContributions", []);
-let chamaCertificates = getSaved("wakaunduChamaCertificates", []);
+let chamaGroups = [];
+let chamaMembers = [];
+let chamaContributions = [];
+let chamaCertificates = [];
 
 let selectedChamaGroup = null;
 let currentChamaGroup = null;
@@ -5579,7 +5593,9 @@ document.getElementById("requestMoneyForm")
     result.textContent += "\n\n" + message;
   }
 });
-/* CEO CHAMA MANAGEMENT SELECTOR */
+
+/* CEO CHAMA MANAGEMENT SELECTOR — SERVER DATA ONLY */
+
 const adminChamaSelect =
   document.getElementById("adminChamaSelect");
 
@@ -5592,49 +5608,96 @@ const deactivateChamaBtn =
 const deleteChamaBtn =
   document.getElementById("deleteChamaBtn");
 
-function renderAdminChamaOptions() {
-  if (!adminChamaSelect) return;
+async function renderAdminChamaOptions() {
+  if (!adminChamaSelect || !adminChamaStatus) return;
+
+  if (currentRole !== "ceo") {
+    adminChamaStatus.textContent = "CEO authorization required.";
+    if (deactivateChamaBtn) deactivateChamaBtn.disabled = true;
+    if (deleteChamaBtn) deleteChamaBtn.disabled = true;
+    return;
+  }
 
   adminChamaSelect.replaceChildren();
 
   const firstOption = document.createElement("option");
   firstOption.value = "";
-  firstOption.textContent = "Select a registered Chama";
+  firstOption.textContent = "Loading registered Chama groups...";
   adminChamaSelect.appendChild(firstOption);
 
-  chamaGroups.forEach(group => {
-    const option = document.createElement("option");
-    option.value = group.id;
-    option.textContent =
-      group.name + " (" + (group.status || "ACTIVE") + ")";
-    adminChamaSelect.appendChild(option);
-  });
+  if (deactivateChamaBtn) deactivateChamaBtn.disabled = true;
+  if (deleteChamaBtn) deleteChamaBtn.disabled = true;
 
-  updateAdminChamaStatus();
+  try {
+    const response = await apiRequest("/api/chama/groups", {
+      method: "GET"
+    });
+
+    if (!response || response.success !== true ||
+        !Array.isArray(response.groups)) {
+      throw new Error(
+        response?.message || "The server did not return Chama groups."
+      );
+    }
+
+    chamaGroups = response.groups.map(normalizeChamaGroup);
+
+    adminChamaSelect.replaceChildren();
+
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Select a registered Chama";
+    adminChamaSelect.appendChild(option);
+
+    chamaGroups.forEach(group => {
+      const item = document.createElement("option");
+      item.value = group.id;
+      item.textContent =
+        group.name + " (" + (group.status || "ACTIVE") + ")";
+      adminChamaSelect.appendChild(item);
+    });
+
+    adminChamaStatus.textContent = chamaGroups.length
+      ? "Central Chama records loaded. Select a group to review it."
+      : "No registered Chama groups were returned by the server.";
+
+  } catch (error) {
+    adminChamaSelect.replaceChildren();
+
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Unable to load Chama groups";
+    adminChamaSelect.appendChild(option);
+
+    adminChamaStatus.textContent =
+      "Central Chama records unavailable: " + error.message;
+  }
 }
 
 function updateAdminChamaStatus() {
+  if (!adminChamaSelect || !adminChamaStatus) return;
+
   const group = chamaGroups.find(item =>
-    item.id === adminChamaSelect.value
+    String(item.id) === String(adminChamaSelect.value)
   );
 
   if (!group) {
     adminChamaStatus.textContent =
       "Select a Chama to review its status.";
 
-    deactivateChamaBtn.disabled = true;
-    deleteChamaBtn.disabled = true;
+    if (deactivateChamaBtn) deactivateChamaBtn.disabled = true;
+    if (deleteChamaBtn) deleteChamaBtn.disabled = true;
     return;
   }
 
   adminChamaStatus.textContent =
     "Chama: " + group.name +
-    " | Status: " + group.status;
+    " | Status: " + (group.status || "UNKNOWN");
 
-  deactivateChamaBtn.disabled =
-    currentRole !== "ceo" || group.status !== "ACTIVE";
-
-  deleteChamaBtn.disabled = true;
+  // No local status changes: the Worker must authorize and save
+  // any future deactivate/reactivate action.
+  if (deactivateChamaBtn) deactivateChamaBtn.disabled = true;
+  if (deleteChamaBtn) deleteChamaBtn.disabled = true;
 }
 
 if (adminChamaSelect) {
@@ -5642,8 +5705,6 @@ if (adminChamaSelect) {
     "change",
     updateAdminChamaStatus
   );
-
-  renderAdminChamaOptions();
 }
 
 /* RESTORE LOGIN AFTER PAGE REFRESH */
