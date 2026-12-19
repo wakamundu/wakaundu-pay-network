@@ -3881,9 +3881,10 @@ if (!purpose) return;
     try {
       const response = await apiRequest("/api/chama/groups", {
         method: "POST",
-        body: JSON.stringify({ chamaName: name })
-      });
-
+        body: JSON.stringify({
+  chamaName: name,
+  purpose: purpose
+})
       if (!response || response.success !== true || !response.group) {
         throw new Error(response?.message || "Chama registration was not confirmed.");
       }
