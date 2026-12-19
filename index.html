@@ -2199,7 +2199,13 @@ let wallets = getSaved("wakaunduWallets", {});
 
 let currentRole = null;
 let currentCustomer = null;
+   
+// Shared connection for Workflow Oversight
+window.wakaunduWorkflowRole = () => currentRole;
 
+window.wakaunduWorkflowRequest = (path) =>
+  apiRequest(path, { method: "GET" });
+   
 let transactionPINVerified = false;
 let transactionPINAttempts = 0;
 let transactionPINLocked = false;
