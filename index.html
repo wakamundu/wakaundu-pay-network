@@ -3986,6 +3986,10 @@ if (chamaRegistrationForm) {
       currentChamaGroup = group;
 
       document.getElementById("certChamaName").textContent = group.name;
+       document.getElementById("certChairperson").textContent =
+  currentCustomer.full_name ||
+  currentCustomer.name ||
+  "Member";
       document.getElementById("certNumber").textContent =
         group.certificateId || "Not returned";
       document.getElementById("certCode").textContent =
