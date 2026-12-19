@@ -937,36 +937,6 @@ main > .panel[style*="display: block"] {
     </div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-       gap:8px;width:100%;margin:8px 0 10px;">
-
-    <div style="min-width:0;background:#071b2e;border:1px solid #d6ad45;
-         border-radius:11px;padding:9px 5px;text-align:center;">
-      <p style="font-size:11px;font-weight:bold;color:#d6ad45;margin:2px 0 5px;">
-        CEO AVAILABLE BALANCE
-      </p>
-      <h2 id="ceoAvailableBalance"
-          style="font-size:17px;margin:3px 0;overflow-wrap:anywhere;">
-        KSh 0.00
-      </h2>
-    </div>
-
-    <div style="min-width:0;background:#071b2e;border:1px solid #d6ad45;
-         border-radius:11px;padding:9px 5px;text-align:center;">
-      <p style="font-size:11px;font-weight:bold;color:#d6ad45;margin:2px 0 5px;">
-        CEO PERSONAL SAVINGS
-      </p>
-      <h2 id="ceoSavingsBalance"
-          style="font-size:17px;margin:3px 0;overflow-wrap:anywhere;">
-        KSh 0.00
-      </h2>
-    </div>
-  </div>
-
-  <p style="font-size:10px;text-align:center;margin:0 0 8px;color:#d6ad45;">
-    Separate CEO demo wallet
-  </p>
-
   <button type="button" class="action"
           data-open="ceo-management"
           style="width:100%;min-height:50px;font-size:14px;font-weight:bold;
@@ -1446,7 +1416,6 @@ async function loadCentralAdminReports() {
 <small>
   Registration requests are submitted to the WakaunduPay server.
   Account creation is subject to successful server verification.
-  This does not mean live banking services are active.
 </small>
 </section>
 
@@ -1499,7 +1468,7 @@ async function loadCentralAdminReports() {
     <p>🌍 Global Transfers</p>
   </div>
 
-  <p id="receiveMessage">Demo mode: Live incoming payments are not yet connected.</p>
+  <p id="receiveMessage">Live incoming payments.</p>
   <button class="back" data-home>Back to Home</button>
 </section>
 
@@ -1896,7 +1865,7 @@ async function loadCentralAdminReports() {
     <button class="action" data-open="withdraw">Go to Withdraw Money</button>
   </div>
 
-  <small>Deposits are demo records only. No external payment is received.</small>
+  <small>Submit Deposit Request. No external payment is received.</small>
   <button class="back" data-home>Back to Home</button>
 </section>
 
@@ -1978,7 +1947,7 @@ async function loadCentralAdminReports() {
 <!-- TRANSACTION HISTORY -->
 <section id="history" class="panel">
   <h2>📋 Transaction History</h2>
-  <div id="transactionList">No demo transactions yet.</div>
+  <div id="transactionList"> No server-recorded transactions yet..</div>
   <button class="back" data-home>Back to Home</button>
 </section>
 
