@@ -2990,12 +2990,7 @@ function updateLoggedInDisplay() {
   const person = document.createElement("strong");
   person.textContent = name;
 
-  const roleLine = document.createElement("small");
-  roleLine.textContent = "MEMBER";
-  roleLine.style.cssText =
-    "display:block;color:#f3c64e;";
-
-  details.append(person, roleLine);
+  details.append(person);
 
   if (phone) {
     const phoneLine = document.createElement("small");
