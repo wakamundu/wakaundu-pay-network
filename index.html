@@ -1605,108 +1605,6 @@ async function loadCentralAdminReports() {
   <button class="back" data-home>Back to Home</button>
 </section>
 
-<!-- WAKauNdu CHAMA GROUPS -->
-<section id="chama" class="panel">
-  <h2>👥 Wakaundu Chama Groups</h2>
-
-  <div id="chamaMainMenu" class="chama-view">
-    <h3>Registered Chama Groups</h3>
-    <div id="registeredChamaList">
-      <p>Loading registered Chamas...</p>
-    </div>
-    <button type="button" class="action" data-chama-view="register">+ Register New Chama</button>
-  </div>
-
-  <!-- REGISTER A CHAMA -->
-  <div id="chamaRegisterView" class="chama-view" hidden>
-    <h3>Register New Chama</h3>
-
-    <form id="chamaRegistrationForm">
-      <label>Chama Group Name</label>
-      <input id="chamaName" required>
-
-      <label>Group Purpose</label>
-      <textarea id="chamaPurpose" required></textarea>
-
-      <button class="action" type="submit">Register Chama</button>
-    </form>
-
-    <p id="chamaRegistrationMessage" class="result"></p>
-
-    <div id="chamaCertificate" hidden>
-      <h3>WakaunduPay Chama Registration Certificate</h3>
-      <p>Chama: <strong id="certChamaName"></strong></p>
-      <p>Chairperson: <strong id="certChairperson"></strong></p>
-      <p>Certificate No: <strong id="certNumber"></strong></p>
-      <p>Certificate Code: <strong id="certCode"></strong></p>
-      <p>Issue Date: <strong id="certDate"></strong></p>
-      <button type="button" class="action" id="certificatePrint">Print Certificate</button>
-    </div>
-
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
-  </div>
-
-  <!-- SELECTED GROUP ACCESS -->
-  <div id="chamaAccessView" class="chama-view" hidden>
-    <h3 id="selectedChamaName">Chama Group</h3>
-    <p>Choose how to access this Chama.</p>
-
-    <button type="button" class="action" id="chamaMemberLoginButton">Existing Member Login</button>
-    <button type="button" class="action" id="chamaNewMemberButton">Register as New Member</button>
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
-  </div>
-
-  <!-- EXISTING MEMBER LOGIN -->
-  <div id="chamaLoginView" class="chama-view" hidden>
-    <h3>Chama Member Login</h3>
-    <p>Use your existing WakaunduPay login credentials.</p>
-
-    <form id="chamaLoginForm">
-      <label>WakaunduPay Phone Number</label>
-      <input id="chamaLoginPhone" type="tel" required>
-
-      <label>WakaunduPay PIN</label>
-      <input id="chamaLoginPIN" type="password" inputmode="numeric" maxlength="4" required>
-
-      <button class="action" type="submit">Login to Chama</button>
-    </form>
-
-    <p id="chamaLoginMessage" class="result"></p>
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
-  </div>
-
-  <!-- NEW MEMBER REGISTRATION -->
-  <div id="chamaMemberView" class="chama-view" hidden>
-    <h3>Register Chama Member</h3>
-    <p id="memberSelectedGroup"></p>
-
-    <form id="chamaMemberForm">
-      <label>Chama Group Name</label>
-      <input id="memberChamaName" readonly required>
-
-      <label>Member Full Name</label>
-      <input id="chamaMemberName" required>
-
-      <label>WakaunduPay Registered Phone</label>
-      <input id="chamaMemberPhone" type="tel" required>
-
-      <label>Identity Document Type</label>
-      <select id="chamaMemberIdType" required>
-        <option value="">Select document</option>
-        <option value="National ID">National ID</option>
-        <option value="Passport">Passport</option>
-      </select>
-
-      <label>National ID / Passport Number</label>
-      <input id="chamaMemberIdNumber" required>
-
-      <button class="action" type="submit">Submit Membership Request</button>
-    </form>
-
-    <p id="chamaMemberMessage" class="result"></p>
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
-  </div>
-
 <!-- WAKAU NDU PAY — CHAMA SERVICE -->
 <section id="chama" class="panel">
   <h2>👥 Wakaûndū Chama</h2>
@@ -1724,21 +1622,29 @@ async function loadCentralAdminReports() {
   <div id="chamaRegisterView" class="chama-view" hidden>
     <h3>Register a Chama</h3>
     <p>The logged-in WakaunduPay member becomes the group chairperson.</p>
+
     <form id="chamaRegistrationForm">
       <label>Chama Group Name</label>
       <input id="chamaName" required maxlength="100" placeholder="Enter group name">
+
+      <label>Group Purpose</label>
+      <textarea id="chamaPurpose" required placeholder="Explain the purpose of this group"></textarea>
+
       <button class="action" type="submit">Register Chama</button>
     </form>
+
     <p id="chamaRegistrationMessage" class="result" aria-live="polite"></p>
 
     <div id="chamaCertificate" hidden>
       <h3>Chama Registration Certificate</h3>
       <p>Chama: <strong id="certChamaName"></strong></p>
+      <p>Chairperson: <strong id="certChairperson"></strong></p>
       <p>Certificate No: <strong id="certNumber"></strong></p>
       <p>Certificate Code: <strong id="certCode"></strong></p>
       <p>Issue Date: <strong id="certDate"></strong></p>
       <button type="button" class="action" id="certificatePrint">Print Certificate</button>
     </div>
+
     <button type="button" class="back" data-chama-home>Back to Chama List</button>
   </div>
 
@@ -1754,10 +1660,12 @@ async function loadCentralAdminReports() {
     <h3>Chama Membership Application</h3>
     <p id="memberSelectedGroup"></p>
     <p>Your existing WakaunduPay account will identify you. No second Chama account or PIN is needed.</p>
+
     <form id="chamaMemberForm">
       <input id="memberChamaName" type="hidden">
       <button class="action" type="submit">Submit Membership Request</button>
     </form>
+
     <p id="chamaMemberMessage" class="result" aria-live="polite"></p>
     <button type="button" class="back" data-chama-home>Back to Chama List</button>
   </div>
@@ -1767,7 +1675,9 @@ async function loadCentralAdminReports() {
     <p id="chamaLoggedInMember"></p>
 
     <h3>Group Members & Membership Requests</h3>
-    <div id="chamaGroupMembers"><p>Loading members...</p></div>
+    <div id="chamaGroupMembers">
+      <p>Loading members...</p>
+    </div>
 
     <h3>Record a Contribution</h3>
     <form id="chamaContributionForm">
@@ -1775,16 +1685,20 @@ async function loadCentralAdminReports() {
       <select id="contributionMember" required>
         <option value="">Select member</option>
       </select>
+
       <label>Contribution Amount (KSh)</label>
       <input id="contributionAmount" type="number" min="1" step="1" required>
+
       <button class="action" type="submit">Submit Contribution</button>
     </form>
+
     <p id="chamaContributionMessage" class="result" aria-live="polite"></p>
 
     <h3>Contribution History</h3>
     <div id="chamaContributionHistory">
       <p>No contributions loaded.</p>
     </div>
+
     <button type="button" class="back" id="chamaLogoutButton">Back to Chama List</button>
   </div>
 </section>
