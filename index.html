@@ -1055,11 +1055,10 @@ main > .panel[style*="display: block"] {
     ← Back to Management
   </button>
 </section>
-
 <!-- MANAGEMENT SECTION 3: ADMINISTRATION AND OVERSIGHT -->
 <section id="management-admin" class="panel">
   <h2 style="color:#d6ad45;">🛡️ ADMINISTRATION & OVERSIGHT</h2>
-  <p>Customer care, reports and platform oversight.</p>
+  <p>Central administration using verified server records.</p>
 
   <div class="grid">
     <button type="button" class="action"
@@ -1069,78 +1068,66 @@ main > .panel[style*="display: block"] {
 
     <button type="button" class="action"
       onclick="loadCentralAdminReports()">
-      📊 Refresh Reports
-    </button>
-
-    <button type="button" class="action"
-      onclick="exportCentralReport('transactions')">
-      📥 Export Transactions
-    </button>
-
-    <button type="button" class="action"
-      onclick="exportCentralReport('chama')">
-      📥 Export Chama Records
-    </button>
-
-    <button type="button" class="action"
-      onclick="exportCentralReport('callbacks')">
-      📥 Export Callback Records
+      🔄 Refresh Central Reports
     </button>
   </div>
 
   <div class="service-card">
     <h3>Platform Overview</h3>
-    <p>Registered Members: <strong id="centralCustomersCount">0</strong></p>
-    <p>Transactions: <strong id="centralTransactionsCount">0</strong></p>
-    <p>Chama Groups: <strong id="centralChamaCount">0</strong></p>
-    <p>Customer Care Requests: <strong id="centralCallbacksCount">0</strong></p>
-    <p id="centralReportStatus" class="result">
-      Reports have not yet been refreshed.
+    <p>Registered Members:
+      <strong id="centralCustomersCount">Loading...</strong>
+    </p>
+    <p>Transactions:
+      <strong id="centralTransactionsCount">Not connected</strong>
+    </p>
+    <p>Chama Groups:
+      <strong id="centralChamaCount">Not connected</strong>
+    </p>
+    <p>Customer Care Requests:
+      <strong id="centralCallbacksCount">Not connected</strong>
+    </p>
+
+    <p id="centralReportStatus" class="result" aria-live="polite">
+      Refresh reports to retrieve verified server records.
     </p>
   </div>
 
   <div class="service-card">
-    <h3>Registered Members</h3>
-    <div id="centralCustomersTable">No records loaded.</div>
+    <h3>Registered Members — Server Records</h3>
+    <div id="centralCustomersTable">
+      Member records have not been loaded.
+    </div>
   </div>
 
   <div class="service-card">
     <h3>Transaction Records</h3>
-    <div id="centralTransactionsTable">No records loaded.</div>
+    <p id="centralTransactionsTable">
+      Awaiting a verified central transaction-report endpoint.
+    </p>
   </div>
 
   <div class="service-card">
     <h3>Chama Records</h3>
-    <div id="centralChamaTable">No records loaded.</div>
+    <p id="centralChamaTable">
+      Awaiting a verified central Chama-report endpoint.
+    </p>
   </div>
 
   <div class="service-card">
     <h3>Customer Care Requests</h3>
-    <div id="centralCallbacksTable">No records loaded.</div>
+    <p id="centralCallbacksTable">
+      Awaiting a verified central customer-care endpoint.
+    </p>
   </div>
-
-  <p style="font-size:12px;color:#d6ad45;">
-    DEMO REPORTING: These reports read records stored in this browser.
-    They are not yet shared across devices or a secure remote financial
-    administration system.
-  </p>
 
   <button type="button" data-open="ceo-management" class="back">
     ← Back to Management
   </button>
 </section>
-
 <script>
-/* CENTRAL MANAGEMENT REPORTING */
-
-function centralReportData(key) {
-  try {
-    const data = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(data) ? data : [];
-  } catch (error) {
-    return [];
-  }
-}
+/* CENTRAL MANAGEMENT REPORTING
+   Server records only. No localStorage financial reports.
+*/
 
 function centralReportSafe(value) {
   return String(value ?? "").replace(/[&<>"']/g, function(character) {
@@ -1155,116 +1142,100 @@ function centralReportSafe(value) {
 }
 
 function centralReportTable(data) {
-  if (!data.length) return "<p>No records found.</p>";
-
-  const columns = [...new Set(
-    data.flatMap(item => Object.keys(item))
-  )];
-
-  return "<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
-    "<tr>" +
-    columns.map(column =>
-      "<th style='padding:7px;border-bottom:1px solid #c69a36;'>" +
-      centralReportSafe(column) + "</th>"
-    ).join("") +
-    "</tr>" +
-    data.map(item =>
-      "<tr>" +
-      columns.map(column =>
-        "<td style='padding:7px;border-bottom:1px solid #345;'>" +
-        centralReportSafe(item[column]) + "</td>"
-      ).join("") +
-      "</tr>"
-    ).join("") +
-    "</table></div>";
-}
-
-function loadCentralAdminReports() {
-  const customers = centralReportData("wakaunduCustomers");
-  const transactions = centralReportData("wakaunduTransactions");
-  const chamas = centralReportData("wakaunduChamas");
-  const callbacks = centralReportData("wakaunduCallbacks");
-
-  document.getElementById("centralCustomersCount").textContent = customers.length;
-  document.getElementById("centralTransactionsCount").textContent = transactions.length;
-  document.getElementById("centralChamaCount").textContent = chamas.length;
-  document.getElementById("centralCallbacksCount").textContent = callbacks.length;
-
-  document.getElementById("centralCustomersTable").innerHTML =
-    centralReportTable(customers.map(customer => ({
-      "Member Name": customer.name || customer.customerName || "",
-      "Phone": customer.phone || customer.customerPhone || "",
-      "Registration Date": customer.registrationDate || customer.createdAt || customer.date || "Not recorded"
-    })));
-
-  document.getElementById("centralTransactionsTable").innerHTML =
-    centralReportTable(transactions);
-
-  document.getElementById("centralChamaTable").innerHTML =
-    centralReportTable(chamas);
-
-  document.getElementById("centralCallbacksTable").innerHTML =
-    centralReportTable(callbacks);
-
-  document.getElementById("centralReportStatus").textContent =
-    "Reports refreshed from this browser's demo records.";
-}
-
-function exportCentralReport(type) {
-  const keys = {
-    transactions: "wakaunduTransactions",
-    chama: "wakaunduChamas",
-    callbacks: "wakaunduCallbacks"
-  };
-
-  if (!keys[type]) {
-    alert("This report type is not available.");
-    return;
+  if (!Array.isArray(data) || data.length === 0) {
+    return "<p>No registered members found.</p>";
   }
 
-  const data = centralReportData(keys[type]);
+  const columns = [
+    ["Member Name", item => item.full_name || item.name || "Not recorded"],
+    ["Phone", item => item.phone || "Not recorded"],
+    ["Status", item => item.status || "Not recorded"],
+    ["Registration Date", item => item.created_at || "Not recorded"],
+    ["Available Balance", item => item.available ?? "Not supplied"],
+    ["Savings", item => item.savings ?? "Not supplied"],
+    ["Locked Balance", item => item.locked ?? "Not supplied"]
+  ];
 
-  if (!data.length) {
-    alert("No records available to export.");
-    return;
-  }
+  let html =
+    "<div style='overflow-x:auto;'>" +
+    "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+    "<thead><tr>";
 
-  const columns = [...new Set(
-    data.flatMap(item => Object.keys(item))
-  )];
-
-  function csvCell(value) {
-    let text = String(value ?? "");
-
-    // Protect spreadsheet users from formula injection.
-    if (/^[\s]*[=+\-@]/.test(text)) {
-      text = "'" + text;
-    }
-
-    return '"' + text.replace(/"/g, '""') + '"';
-  }
-
-  const csv = [
-    columns.map(csvCell).join(","),
-    ...data.map(item =>
-      columns.map(column => csvCell(item[column])).join(",")
-    )
-  ].join("\n");
-
-  const blob = new Blob(["\uFEFF" + csv], {
-    type: "text/csv;charset=utf-8;"
+  columns.forEach(column => {
+    html +=
+      "<th style='padding:8px;border-bottom:1px solid #c69a36;text-align:left;'>" +
+      centralReportSafe(column[0]) +
+      "</th>";
   });
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  html += "</tr></thead><tbody>";
 
-  link.href = url;
-  link.download = "wakaundupay-" + type + "-report.csv";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  data.forEach(member => {
+    html += "<tr>";
 
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+    columns.forEach(column => {
+      html +=
+        "<td style='padding:8px;border-bottom:1px solid #345;'>" +
+        centralReportSafe(column[1](member)) +
+        "</td>";
+    });
+
+    html += "</tr>";
+  });
+
+  html += "</tbody></table></div>";
+
+  return html;
+}
+
+async function loadCentralAdminReports() {
+  const status = document.getElementById("centralReportStatus");
+  const memberTable = document.getElementById("centralCustomersTable");
+  const memberCount = document.getElementById("centralCustomersCount");
+
+  if (!status || !memberTable || !memberCount) return;
+
+  status.textContent = "Loading verified registered-member records...";
+  memberTable.textContent = "Connecting to central database...";
+  memberCount.textContent = "Loading...";
+
+  try {
+    if (typeof apiRequest !== "function") {
+      throw new Error("The existing API request function is unavailable.");
+    }
+
+    const response = await apiRequest("/api/ceo/members", {
+      method: "GET"
+    });
+
+    if (!response || response.success !== true ||
+        !Array.isArray(response.members)) {
+      throw new Error(
+        response?.message || "The server did not return valid member records."
+      );
+    }
+
+    const members = response.members;
+
+    memberCount.textContent =
+      response.total ?? members.length;
+
+    memberTable.innerHTML = centralReportTable(members);
+
+    status.textContent =
+      "Registered-member records successfully loaded from the server.";
+
+  } catch (error) {
+    memberCount.textContent = "Unavailable";
+    memberTable.textContent =
+      "Member records could not be retrieved from the server.";
+
+    status.textContent =
+      "Central report unavailable: " +
+      (error.message || "Server connection failed.");
+
+    console.error("Central management report error:", error);
+  }
 }
 </script>
 
