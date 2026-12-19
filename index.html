@@ -1982,29 +1982,112 @@ async function loadCentralAdminReports() {
   <button class="back" data-home>Back to Home</button>
 </section>
 
-<!-- CUSTOMER CARE -->
+<!-- WAKAÛNDŪ PAY — INTEGRATED CUSTOMER CARE -->
 <section id="customer-care" class="panel">
   <h2>☎️ Wakaûndū International Customer Care</h2>
-  <p>Global support for our customers.</p>
+  <p>Chat with our support team or get help from the AI assistant.</p>
 
-  <button class="action" id="callSupport">Call Customer Care</button>
-  <p class="result" id="supportMessage"></p>
+  <button class="action" id="callSupport" type="button">
+    📞 Call Customer Care
+  </button>
+  <p class="result" id="supportMessage" aria-live="polite"></p>
+
+  <div id="careAccessMessage" class="result" aria-live="polite">
+    Sign in to access secure Customer Care messaging.
+  </div>
+
+  <div id="careChatArea" style="display:none;">
+    <div style="background:#071b2e;border:1px solid #c69a36;
+                border-radius:10px;padding:10px;margin:12px 0;">
+      <div style="display:flex;justify-content:space-between;
+                  align-items:center;gap:8px;">
+        <strong id="careChatHeading">Customer Support</strong>
+        <button type="button" class="action" id="careRefresh"
+                style="width:auto;padding:8px 12px;">
+          ↻ Refresh
+        </button>
+      </div>
+
+      <p id="careNotification" class="result"
+         aria-live="polite">Messages are securely loaded from the server.</p>
+
+      <!-- STAFF INBOX: CEO AND MD -->
+      <div id="careStaffInbox" style="display:none;margin:10px 0;">
+        <h3>📥 Customer Support Inbox</h3>
+        <div id="careConversationList">
+          Loading customer conversations...
+        </div>
+      </div>
+
+      <!-- MEMBER CONVERSATION LIST -->
+      <div id="careMemberConversations" style="display:none;margin:10px 0;">
+        <label for="careConversationSelect">Your support conversations</label>
+        <select id="careConversationSelect"
+                style="width:100%;padding:10px;border-radius:8px;">
+          <option value="">Loading conversations...</option>
+        </select>
+      </div>
+
+      <div id="careThreadArea" style="display:none;">
+        <h3 id="careThreadTitle">Conversation</h3>
+
+        <div id="careMessages"
+             role="log"
+             aria-live="polite"
+             aria-label="Customer Care messages"
+             style="height:280px;overflow-y:auto;background:#fff;
+                    color:#071b2e;border-radius:9px;padding:10px;
+                    margin:10px 0;">
+          Select a conversation to view messages.
+        </div>
+
+        <form id="careMessageForm">
+          <label for="careMessageInput">Your message</label>
+          <textarea id="careMessageInput" rows="3" maxlength="3000"
+                    required
+                    placeholder="Type your message here..."
+                    style="width:100%;box-sizing:border-box;"></textarea>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button class="action" type="submit" id="careSendButton">
+              Send Message
+            </button>
+            <button class="action" type="button" id="careAIButton">
+              ✨ Ask AI Assistant
+            </button>
+          </div>
+        </form>
+
+        <p id="careMessageStatus" class="result"
+           aria-live="polite"></p>
+      </div>
+
+      <button type="button" class="action" id="careNewConversation"
+              style="display:none;margin-top:10px;">
+        ＋ Start a New Conversation
+      </button>
+    </div>
+  </div>
 
   <hr>
 
   <h3>Request a Callback</h3>
   <form id="callbackForm">
-    <label>International phone number</label>
-    <input id="callbackPhone" type="tel" required placeholder="+254712345678">
+    <label for="callbackPhone">International phone number</label>
+    <input id="callbackPhone" type="tel" required
+           placeholder="+254712345678">
 
-    <label>How can we help you?</label>
-    <textarea id="callbackReason" required placeholder="Describe your request"></textarea>
+    <label for="callbackReason">How can we help you?</label>
+    <textarea id="callbackReason" required
+              placeholder="Describe your request"></textarea>
 
-    <button class="action" type="submit">Request Free Callback</button>
+    <button class="action" type="submit">
+      Request Free Callback
+    </button>
   </form>
 
-  <p class="result" id="callbackMessage"></p>
-  <small>Callback requests are saved on this device only until an admin service is connected.</small>
+  <p class="result" id="callbackMessage" aria-live="polite"></p>
+
   <button class="back" data-home>Back to Home</button>
 </section>
 
@@ -5140,20 +5223,519 @@ document.getElementById("callbackForm")
   this.reset();
 });
 
-/* CALL CUSTOMER CARE */
-document.getElementById("callSupport")
-.addEventListener("click", function() {
-  const message = document.getElementById("supportMessage");
+/* WAKAÛNDŪ PAY — CENTRAL CUSTOMER CARE CHAT */
 
-  if (!SUPPORT_PHONE) {
-    message.textContent =
-      "Customer Care phone number has not yet been configured. Please contact the administrator.";
+let activeCareConversationId = null;
+let careRefreshTimer = null;
+
+function careElement(id) {
+  return document.getElementById(id);
+}
+
+function careConversationId(item) {
+  return item.id || item.conversation_id || item.conversationId || "";
+}
+
+function careShowMessage(message) {
+  const status = careElement("careMessageStatus");
+  if (status) status.textContent = message;
+}
+
+function careRenderMessages(messages) {
+  const container = careElement("careMessages");
+  if (!container) return;
+
+  container.replaceChildren();
+
+  if (!Array.isArray(messages) || messages.length === 0) {
+    container.textContent = "No messages in this conversation yet.";
     return;
   }
 
-  message.textContent = "Connecting to Customer Care...";
-  window.location.href = "tel:" + SUPPORT_PHONE;
+  messages.forEach(item => {
+    const card = document.createElement("div");
+    const sender = document.createElement("strong");
+    const body = document.createElement("p");
+    const date = document.createElement("small");
+
+    sender.textContent =
+      item.sender_name ||
+      item.sender_role ||
+      item.sender_type ||
+      "Support";
+
+    body.textContent =
+      item.message || item.body || item.content || "";
+
+    date.textContent = item.created_at
+      ? new Date(item.created_at).toLocaleString()
+      : "";
+
+    card.style.cssText =
+      "padding:9px;margin:8px 0;border-radius:8px;" +
+      "background:#eaf0f5;overflow-wrap:anywhere;";
+
+    body.style.cssText = "white-space:pre-wrap;margin:6px 0;";
+    date.style.color = "#526477";
+
+    card.append(sender, body, date);
+    container.appendChild(card);
+  });
+
+  container.scrollTop = container.scrollHeight;
+}
+
+async function careLoadMessages() {
+  if (!activeCareConversationId) {
+    careRenderMessages([]);
+    return;
+  }
+
+  const data = await apiRequest(
+    "/api/customer-care/conversations/" +
+    encodeURIComponent(activeCareConversationId) +
+    "/messages"
+  );
+
+  careRenderMessages(data.messages || []);
+}
+
+function careRenderConversationList(conversations) {
+  const list = careElement("careConversationList");
+  if (!list) return;
+
+  list.replaceChildren();
+
+  if (!Array.isArray(conversations) || !conversations.length) {
+    list.textContent = "There are no customer conversations yet.";
+    return;
+  }
+
+  conversations.forEach(item => {
+    const id = careConversationId(item);
+    if (!id) return;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "action";
+    button.style.cssText =
+      "display:block;width:100%;text-align:left;margin:7px 0;" +
+      "overflow-wrap:anywhere;";
+
+    const customer =
+      item.member_phone ||
+      item.customer_phone ||
+      item.phone ||
+      item.member_name ||
+      "Customer";
+
+    const preview =
+      item.last_message ||
+      item.subject ||
+      "Open conversation";
+
+    const unread = Number(item.unread_count || 0);
+
+    button.textContent =
+      customer + " — " + preview +
+      (unread > 0 ? " (" + unread + " unread)" : "");
+
+    button.addEventListener("click", async function() {
+      activeCareConversationId = id;
+      careElement("careThreadArea").style.display = "block";
+      careElement("careThreadTitle").textContent =
+        "Conversation with " + customer;
+
+      careShowMessage("Loading conversation...");
+
+      try {
+        await careLoadMessages();
+        careShowMessage("");
+      } catch (error) {
+        careShowMessage(error.message);
+      }
+    });
+
+    list.appendChild(button);
+  });
+}
+
+function careRenderMemberConversations(conversations) {
+  const select = careElement("careConversationSelect");
+  if (!select) return;
+
+  select.replaceChildren();
+
+  const newOption = document.createElement("option");
+  newOption.value = "";
+  newOption.textContent = "Select a conversation";
+  select.appendChild(newOption);
+
+  (Array.isArray(conversations) ? conversations : []).forEach(item => {
+    const id = careConversationId(item);
+    if (!id) return;
+
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent =
+      item.subject ||
+      item.last_message ||
+      ("Support conversation " + id);
+
+    select.appendChild(option);
+  });
+
+  if (
+    activeCareConversationId &&
+    conversations.some(item =>
+      careConversationId(item) === activeCareConversationId
+    )
+  ) {
+    select.value = activeCareConversationId;
+  }
+}
+
+async function careLoadConversations() {
+  const isStaff = currentRole === "ceo" || currentRole === "md";
+
+  const endpoint = isStaff
+    ? "/api/staff/customer-care/conversations"
+    : "/api/customer-care/conversations";
+
+  const data = await apiRequest(endpoint);
+  const conversations = Array.isArray(data.conversations)
+    ? data.conversations
+    : [];
+
+  if (isStaff) {
+    careRenderConversationList(conversations);
+  } else {
+    careRenderMemberConversations(conversations);
+
+    if (
+      activeCareConversationId &&
+      !conversations.some(item =>
+        careConversationId(item) === activeCareConversationId
+      )
+    ) {
+      activeCareConversationId = null;
+    }
+  }
+
+  const unreadTotal = conversations.reduce(
+    (total, item) => total + Number(item.unread_count || 0),
+    0
+  );
+
+  careElement("careNotification").textContent =
+    unreadTotal > 0
+      ? unreadTotal + " unread customer-care message(s)."
+      : "No unread messages.";
+
+  if (activeCareConversationId) {
+    await careLoadMessages();
+  }
+}
+
+async function loadCustomerCare() {
+  const access = careElement("careAccessMessage");
+  const area = careElement("careChatArea");
+
+  if (!access || !area) return;
+
+  const token = sessionStorage.getItem("wakaunduApiToken");
+  const isMember = currentRole === "member" && currentCustomer;
+  const isStaff = currentRole === "ceo" || currentRole === "md";
+
+  if (!token || (!isMember && !isStaff)) {
+    access.textContent =
+      "Please sign in with your Member, CEO or Managing Director account to use secure messaging.";
+    area.style.display = "none";
+    return;
+  }
+
+  access.textContent = "";
+  area.style.display = "block";
+
+  careElement("careStaffInbox").style.display =
+    isStaff ? "block" : "none";
+
+  careElement("careMemberConversations").style.display =
+    isMember ? "block" : "none";
+
+  careElement("careNewConversation").style.display =
+    isMember ? "block" : "none";
+
+  careElement("careAIButton").style.display =
+    isMember ? "inline-block" : "none";
+
+  careElement("careChatHeading").textContent =
+    isStaff ? "Staff Customer Care Inbox" : "Member Support Chat";
+
+  try {
+    await careLoadConversations();
+
+    if (isMember && !activeCareConversationId) {
+      careElement("careThreadArea").style.display = "none";
+      careShowMessage(
+        "Choose an existing conversation or start a new one."
+      );
+    }
+  } catch (error) {
+    access.textContent =
+      "Customer Care could not connect: " + error.message;
+  }
+}
+
+/* OPEN CUSTOMER CARE WHEN ITS SERVICE BUTTON IS TAPPED */
+document.addEventListener("click", function(event) {
+  const button = event.target.closest('[data-open="customer-care"]');
+  if (!button) return;
+
+  loadCustomerCare();
+
+  if (careRefreshTimer) clearInterval(careRefreshTimer);
+
+  careRefreshTimer = setInterval(function() {
+    const panel = careElement("customer-care");
+
+    if (!panel || getComputedStyle(panel).display === "none") {
+      clearInterval(careRefreshTimer);
+      careRefreshTimer = null;
+      return;
+    }
+
+    if (sessionStorage.getItem("wakaunduApiToken")) {
+      careLoadConversations().catch(error => {
+        console.error("Customer Care refresh failed:", error);
+      });
+    }
+  }, 20000);
 });
+
+/* REFRESH CUSTOMER CARE */
+careElement("careRefresh").addEventListener("click", function() {
+  loadCustomerCare();
+});
+
+/* MEMBER SELECTS AN EXISTING CONVERSATION */
+careElement("careConversationSelect").addEventListener(
+  "change",
+  async function() {
+    activeCareConversationId = this.value || null;
+
+    if (!activeCareConversationId) {
+      careElement("careThreadArea").style.display = "none";
+      return;
+    }
+
+    careElement("careThreadArea").style.display = "block";
+    careElement("careThreadTitle").textContent = "Your Support Conversation";
+
+    try {
+      await careLoadMessages();
+      careShowMessage("");
+    } catch (error) {
+      careShowMessage(error.message);
+    }
+  }
+);
+
+/* START A NEW MEMBER CONVERSATION */
+careElement("careNewConversation").addEventListener(
+  "click",
+  function() {
+    activeCareConversationId = null;
+
+    careElement("careThreadArea").style.display = "block";
+    careElement("careThreadTitle").textContent =
+      "New Customer Care Conversation";
+
+    careRenderMessages([]);
+    careShowMessage("Write your message below to start a conversation.");
+  }
+);
+
+/* SEND MEMBER OR STAFF MESSAGE */
+careElement("careMessageForm").addEventListener(
+  "submit",
+  async function(event) {
+    event.preventDefault();
+
+    const input = careElement("careMessageInput");
+    const message = input.value.trim();
+    const button = careElement("careSendButton");
+
+    if (!message) return;
+
+    if (!sessionStorage.getItem("wakaunduApiToken")) {
+      careShowMessage("Please log in again to send messages.");
+      return;
+    }
+
+    button.disabled = true;
+    careShowMessage("Sending message...");
+
+    try {
+      if (!activeCareConversationId) {
+        const created = await apiRequest(
+          "/api/customer-care/conversations",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              subject: "Customer Support"
+            })
+          }
+        );
+
+        const conversation =
+          created.conversation || created;
+
+        activeCareConversationId =
+          careConversationId(conversation);
+
+        if (!activeCareConversationId) {
+          throw new Error(
+            "The server did not return a conversation ID."
+          );
+        }
+      }
+
+      await apiRequest(
+        "/api/customer-care/conversations/" +
+        encodeURIComponent(activeCareConversationId) +
+        "/messages",
+        {
+          method: "POST",
+          body: JSON.stringify({ message })
+        }
+      );
+
+      input.value = "";
+      await careLoadConversations();
+      careShowMessage("Message delivered to Customer Care.");
+
+    } catch (error) {
+      careShowMessage("Message not sent: " + error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+);
+
+/* AI ASSISTANT — RESPONSE MUST COME FROM THE SERVER */
+careElement("careAIButton").addEventListener(
+  "click",
+  async function() {
+    const input = careElement("careMessageInput");
+    const message = input.value.trim();
+
+    if (!message) {
+      careShowMessage("Type your question for the AI assistant first.");
+      return;
+    }
+
+    if (currentRole !== "member" || !currentCustomer) {
+      careShowMessage("The AI assistant is available to signed-in members.");
+      return;
+    }
+
+    this.disabled = true;
+    careShowMessage("Connecting to the AI assistant...");
+
+    try {
+      if (!activeCareConversationId) {
+        const created = await apiRequest(
+          "/api/customer-care/conversations",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              subject: "AI Assistant Support"
+            })
+          }
+        );
+
+        const conversation =
+          created.conversation || created;
+
+        activeCareConversationId =
+          careConversationId(conversation);
+
+        if (!activeCareConversationId) {
+          throw new Error(
+            "The server did not return a conversation ID."
+          );
+        }
+      }
+
+      await apiRequest(
+        "/api/customer-care/conversations/" +
+        encodeURIComponent(activeCareConversationId) +
+        "/assistant",
+        {
+          method: "POST",
+          body: JSON.stringify({ message })
+        }
+      );
+
+      input.value = "";
+      await careLoadConversations();
+      careShowMessage("AI assistant response received.");
+
+    } catch (error) {
+      careShowMessage(
+        "AI assistant is not available: " + error.message
+      );
+    } finally {
+      this.disabled = false;
+    }
+  }
+);
+
+/* CALLBACK REQUEST — CENTRAL SERVER STORAGE */
+careElement("callbackForm").addEventListener(
+  "submit",
+  async function(event) {
+    event.preventDefault();
+
+    const phone = careElement("callbackPhone").value.trim();
+    const reason = careElement("callbackReason").value.trim();
+    const result = careElement("callbackMessage");
+    const button = this.querySelector('button[type="submit"]');
+
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+      result.textContent =
+        "Enter a valid international number, including country code.";
+      return;
+    }
+
+    if (!reason) {
+      result.textContent = "Please tell us how we can help.";
+      return;
+    }
+
+    button.disabled = true;
+    result.textContent = "Submitting your callback request...";
+
+    try {
+      await apiRequest("/api/customer-care/callbacks", {
+        method: "POST",
+        body: JSON.stringify({ phone, reason })
+      });
+
+      result.textContent =
+        "Your callback request has been submitted to Customer Care.";
+
+      this.reset();
+
+    } catch (error) {
+      result.textContent =
+        "Callback request was not submitted: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+);
 
 /* SHARE MEMBER ACCOUNT DETAILS */
 document.getElementById("shareAccountDetails")
