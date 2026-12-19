@@ -4054,7 +4054,8 @@ if (chamaOpenDashboardButton) {
         currentChamaGroup.name;
 
       document.getElementById("chamaLoggedInMember").textContent =
-        "Member | " + (currentCustomer.phone || "");
+  (currentCustomer.name || currentCustomer.full_name || "Member") +
+  " | " + (currentCustomer.phone || "No phone number");
 
       await renderChamaDashboard();
       showChamaView("chamaDashboardView");
