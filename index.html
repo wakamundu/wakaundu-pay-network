@@ -4624,10 +4624,23 @@ document.querySelectorAll("form[data-demo-form]").forEach(form => {
 
       const response = await addTransaction(service, amount, details);
 
+            const transactionStatus = String(
+        response.status ||
+        response.transaction?.status ||
+        response.request?.status ||
+        "PENDING"
+      ).toUpperCase();
+
       if (result) {
+        const reference = response.reference
+          ? " Reference: " + response.reference
+          : "";
+
         result.textContent =
-          (response.message || service + " submitted successfully.") +
-          (response.reference ? " Reference: " + response.reference : "");
+          (response.message || service + " request recorded.") +
+          " Status: " + transactionStatus + "." +
+          " This confirmation does not mean funds have been transferred." +
+          reference;
       }
 
       this.reset();
