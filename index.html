@@ -1754,7 +1754,6 @@ async function loadCentralAdminReports() {
     <button type="button" class="back" data-chama-home>Back to Chama List</button>
   </div>
 
-
 <!-- WAKAU NDU PAY — CHAMA SERVICE -->
 <section id="chama" class="panel">
   <h2>👥 Wakaûndū Chama</h2>
@@ -2215,8 +2214,6 @@ async function refreshMemberWallet() {
       )
     };
 
-    save("wakaunduWallets", wallets);
-
     renderBalance();
 
     return true;
@@ -2393,7 +2390,6 @@ function renderBalance() {
   if (statementLocked)
     statementLocked.textContent = formatMoney(wallet.locked);
 
-  save("wakaunduWallets", wallets);
 }
 
 /* PERSISTENT LOGIN SESSION */
@@ -4425,8 +4421,6 @@ function verifyTransactionPIN(service) {
 
   return pin;
 }
-
-
 /* BANKING FORMS — SERVER PROCESSING ONLY */
 
 document.querySelectorAll("form[data-demo-form]").forEach(form => {
@@ -4802,9 +4796,199 @@ if (saveNewLoginPINButton) {
     pendingPINResetMember = null;
   });
 }
-/* CEO FORGOTTEN PIN REQUEST MANAGEMENT */
+/* MEMBER PIN CHANGE — SERVER AUTHORITATIVE */
 
-function renderCEOPINResetRequests() {
+const resetPINButton = document.getElementById("resetMemberPIN");
+
+if (resetPINButton) {
+  resetPINButton.addEventListener("click", async function() {
+    if (currentRole !== "member" || !currentCustomer) {
+      alert("Please log in as a member first.");
+      return;
+    }
+
+    const currentPin = prompt("Enter your current 4-digit PIN:");
+    if (currentPin === null) return;
+
+    const newPin = prompt("Enter your new 4-digit PIN:");
+    if (newPin === null) return;
+
+    const confirmPin = prompt("Confirm your new PIN:");
+    if (confirmPin === null) return;
+
+    if (!/^\d{4}$/.test(currentPin) ||
+        !/^\d{4}$/.test(newPin)) {
+      alert("PINs must contain exactly four digits.");
+      return;
+    }
+
+    if (newPin !== confirmPin) {
+      alert("The new PINs do not match.");
+      return;
+    }
+
+    if (currentPin === newPin) {
+      alert("Your new PIN must be different.");
+      return;
+    }
+
+    resetPINButton.disabled = true;
+
+    try {
+      const response = await apiRequest("/api/member/pin/change", {
+        method: "POST",
+        body: JSON.stringify({ currentPin, newPin })
+      });
+
+      if (!response || response.success !== true) {
+        throw new Error(response?.message || "PIN change was not confirmed.");
+      }
+
+      transactionPINAttempts = 0;
+      transactionPINLocked = false;
+      transactionPINVerified = false;
+
+      alert("Your PIN was changed successfully on the server.");
+
+    } catch (error) {
+      alert(error.message || "Unable to change your PIN.");
+    } finally {
+      resetPINButton.disabled = false;
+    }
+  });
+}
+/* FORGOTTEN PIN — SERVER-SIDE REQUEST */
+
+let pendingPINRecoveryRequest = null;
+
+const forgotPINForm = document.getElementById("forgotPINForm");
+
+if (forgotPINForm) {
+  forgotPINForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const phone = document.getElementById("forgotPINPhone")
+      .value.trim().replace(/[\s()-]/g, "");
+
+    const message = document.getElementById("forgotPINMessage");
+    const resetForm = document.getElementById("approvedPINResetForm");
+
+    pendingPINRecoveryRequest = null;
+
+    if (resetForm) resetForm.style.display = "none";
+
+    if (!phone) {
+      message.textContent = "Enter your registered phone number.";
+      return;
+    }
+
+    try {
+      message.textContent = "Submitting your recovery request...";
+
+      const response = await apiRequest(
+        "/api/member/pin/recovery/request",
+        {
+          method: "POST",
+          body: JSON.stringify({ phone })
+        }
+      );
+
+      if (!response || response.success !== true) {
+        throw new Error(response?.message || "Recovery request failed.");
+      }
+
+      pendingPINRecoveryRequest = response.requestId || null;
+
+      message.textContent =
+        response.message ||
+        "Your request has been submitted for identity verification and review.";
+
+    } catch (error) {
+      message.textContent =
+        error.message || "Unable to submit your recovery request.";
+    }
+  });
+}
+
+/* COMPLETE PIN RECOVERY — ONE-TIME VERIFIED CODE */
+
+const saveNewLoginPINButton =
+  document.getElementById("saveNewLoginPIN");
+
+if (saveNewLoginPINButton) {
+  saveNewLoginPINButton.addEventListener("click", async function() {
+    const newPIN =
+      document.getElementById("newLoginPIN").value.trim();
+
+    const confirmPIN =
+      document.getElementById("confirmNewLoginPIN").value.trim();
+
+    const result =
+      document.getElementById("newLoginPINMessage");
+
+    if (!/^\d{4}$/.test(newPIN)) {
+      result.textContent = "Enter a valid 4-digit PIN.";
+      return;
+    }
+
+    if (newPIN !== confirmPIN) {
+      result.textContent = "The PINs do not match.";
+      return;
+    }
+
+    const verificationCode =
+      prompt("Enter the one-time recovery code issued after identity verification.");
+
+    if (verificationCode === null) return;
+
+    if (!verificationCode.trim()) {
+      result.textContent = "A recovery verification code is required.";
+      return;
+    }
+
+    saveNewLoginPINButton.disabled = true;
+
+    try {
+      const response = await apiRequest(
+        "/api/member/pin/recovery/complete",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            verificationCode: verificationCode.trim(),
+            newPin: newPIN
+          })
+        }
+      );
+
+      if (!response || response.success !== true) {
+        throw new Error(response?.message || "PIN recovery was not confirmed.");
+      }
+
+      document.getElementById("newLoginPIN").value = "";
+      document.getElementById("confirmNewLoginPIN").value = "";
+
+      const resetForm =
+        document.getElementById("approvedPINResetForm");
+
+      if (resetForm) resetForm.style.display = "none";
+
+      pendingPINRecoveryRequest = null;
+
+      result.textContent =
+        "Your new PIN has been saved securely on the server.";
+
+    } catch (error) {
+      result.textContent =
+        error.message || "PIN recovery could not be completed.";
+    } finally {
+      saveNewLoginPINButton.disabled = false;
+    }
+  });
+}
+
+/* CEO PIN RECOVERY REQUEST MANAGEMENT — SERVER RECORDS */
+
+async function renderCEOPINResetRequests() {
   const container =
     document.getElementById("ceoPINResetRequests");
 
@@ -4815,102 +4999,107 @@ function renderCEOPINResetRequests() {
     return;
   }
 
-  const requests =
-    getSaved("wakaunduPINResetRequests", []);
+  container.textContent = "Loading server recovery requests...";
 
-  const pending = requests.filter(item =>
-    item.status === "PENDING"
-  );
+  try {
+    const response = await apiRequest(
+      "/api/ceo/pin-recovery/requests",
+      { method: "GET" }
+    );
 
-  container.replaceChildren();
+    if (!response || response.success !== true ||
+        !Array.isArray(response.requests)) {
+      throw new Error(response?.message || "Invalid server response.");
+    }
 
-  if (pending.length === 0) {
-    container.textContent = "No pending PIN reset requests.";
-    return;
+    container.replaceChildren();
+
+    const pending = response.requests.filter(item =>
+      String(item.status || "").toUpperCase() === "PENDING"
+    );
+
+    if (!pending.length) {
+      container.textContent = "No pending PIN recovery requests.";
+      return;
+    }
+
+    pending.forEach(request => {
+      const card = document.createElement("div");
+      card.className = "service-card";
+
+      const details = document.createElement("p");
+      details.textContent =
+        "Phone: " + (request.phone || "Not supplied") +
+        " | Request: " + (request.id || request.requestId || "Pending") +
+        " | Date: " +
+        (request.requestedAt
+          ? new Date(request.requestedAt).toLocaleString()
+          : "Not recorded");
+
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.textContent = "Approve after identity verification";
+
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.textContent = "Reject request";
+
+      approve.addEventListener("click", () => {
+        updatePINResetRequest(request.id || request.requestId, "APPROVED");
+      });
+
+      reject.addEventListener("click", () => {
+        updatePINResetRequest(request.id || request.requestId, "REJECTED");
+      });
+
+      card.append(details, approve, reject);
+      container.appendChild(card);
+    });
+
+  } catch (error) {
+    container.textContent =
+      "Unable to load server recovery requests: " + error.message;
   }
-
-  pending.forEach(request => {
-    const card = document.createElement("div");
-    card.className = "service-card";
-
-    const details = document.createElement("p");
-    details.textContent =
-      "Member: " + request.memberName +
-      " | Phone: " + request.phone +
-      " | Requested: " +
-      new Date(request.requestedAt).toLocaleString();
-
-    const approve = document.createElement("button");
-    approve.type = "button";
-    approve.textContent = "Approve PIN Reset";
-
-    const reject = document.createElement("button");
-    reject.type = "button";
-    reject.textContent = "Reject Request";
-
-    approve.addEventListener("click", function() {
-      updatePINResetRequest(request.id, "APPROVED");
-    });
-
-    reject.addEventListener("click", function() {
-      updatePINResetRequest(request.id, "REJECTED");
-    });
-
-    card.append(details, approve, reject);
-    container.appendChild(card);
-  });
 }
 
-function updatePINResetRequest(requestId, newStatus) {
+
+async function updatePINResetRequest(requestId, decision) {
   if (currentRole !== "ceo") {
     alert("CEO authorization required.");
     return;
   }
 
-  const requests =
-    getSaved("wakaunduPINResetRequests", []);
-
-  const request = requests.find(item =>
-    item.id === requestId &&
-    item.status === "PENDING"
-  );
-
-  if (!request) {
-    alert("This request is no longer pending.");
-    renderCEOPINResetRequests();
-    return;
-  }
-
-  const member = customers.find(item =>
-    item.id === request.memberId
-  );
-
-  if (!member || member.status !== "ACTIVE") {
-    alert("Member account is not active. Request cannot be approved.");
+  if (!requestId || !["APPROVED", "REJECTED"].includes(decision)) {
+    alert("Invalid recovery request.");
     return;
   }
 
   if (!confirm(
-    newStatus === "APPROVED"
-      ? "Approve the PIN reset request for " + member.name + "?"
-      : "Reject this PIN reset request?"
+    decision === "APPROVED"
+      ? "Approve this request only after verifying the member's identity?"
+      : "Reject this PIN recovery request?"
   )) return;
 
-  request.status = newStatus;
-  request.reviewedAt = new Date().toISOString();
+  try {
+    const response = await apiRequest(
+      "/api/ceo/pin-recovery/requests/" +
+      encodeURIComponent(requestId) + "/decision",
+      {
+        method: "POST",
+        body: JSON.stringify({ decision })
+      }
+    );
 
-  if (!save("wakaunduPINResetRequests", requests)) {
-    alert("Could not save the decision.");
-    return;
+    if (!response || response.success !== true) {
+      throw new Error(response?.message || "Decision was not saved.");
+    }
+
+    alert(response.message || "Recovery request decision saved.");
+    await renderCEOPINResetRequests();
+
+  } catch (error) {
+    alert(error.message || "Unable to update recovery request.");
   }
-
-  alert(
-    newStatus === "APPROVED"
-      ? "Request approved. The member may now continue the PIN recovery process."
-      : "PIN reset request rejected."
-  );
-
-  renderCEOPINResetRequests();
 }
 /* CUSTOMER CARE CALLBACK REQUEST */
 document.getElementById("callbackForm")
