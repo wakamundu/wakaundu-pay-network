@@ -1425,7 +1425,7 @@ async function loadCentralAdminReports() {
   <button type="button" class="action" data-open="receive">💰 Switch to Receive Money</button>
   <hr>
 
-  <form data-server-form data-service="Send Money">
+  <form data-transaction-form data-service="Send Money">
     <label>Recipient full name</label>
     <input id="sendRecipientName" required
            placeholder="Enter recipient's full name">
@@ -1520,7 +1520,7 @@ async function loadCentralAdminReports() {
 <section id="airtime" class="panel">
   <h2>📱 Buy Airtime</h2>
 
-  <form data-server-form data-service="Buy Airtime">
+  <form data-transaction-form data-service="Buy Airtime">
     <label>Network</label>
     <select required>
       <option value="">Choose network</option>
@@ -1546,7 +1546,7 @@ async function loadCentralAdminReports() {
 <section id="bills" class="panel">
   <h2>🧾 Pay Bills</h2>
 
-  <form data-server-form data-service="Bill Payment">
+  <form data-transaction-form data-service="Bill Payment">
     <label>Bill type</label>
     <select required>
       <option value="">Select bill</option>
@@ -1573,7 +1573,7 @@ async function loadCentralAdminReports() {
 <section id="goods" class="panel">
   <h2>🛍️ Merchant Payments</h2>
 
-  <form data-server-form data-service="Merchant Payment">
+  <form data-transaction-form data-service="Merchant Payment">
     <label>Merchant Till or Paybill number</label>
     <input required placeholder="Merchant number">
 
@@ -1591,7 +1591,7 @@ async function loadCentralAdminReports() {
 <section id="withdraw" class="panel">
   <h2>🏧 Withdraw Money</h2>
 
-  <form data-server-form data-service="Withdrawal">
+  <form data-transaction-form data-service="Withdrawal">
     <label>Agent or mobile money number</label>
     <input required placeholder="Enter number">
 
@@ -1813,7 +1813,7 @@ async function loadCentralAdminReports() {
     <h3>Personal Savings</h3>
     <p>Move funds from your available balance into personal savings.</p>
 
-    <form data-service="Personal Savings">
+    <form data-transaction-form data-service="Personal Savings">
       <label>Savings amount (KSh)</label>
       <input required type="number" min="1" placeholder="Enter amount">
       <button class="action" type="submit">Save Money</button>
@@ -1826,7 +1826,7 @@ async function loadCentralAdminReports() {
     <h3>Locked Savings</h3>
     <p>Move funds from your available balance into your locked savings balance.</p>
 
-    <form data-server-form data-service="Locked Savings">
+    <form data-transaction-form data-service="Locked Savings">
       <label>Amount to lock (KSh)</label>
       <input required type="number" min="1" placeholder="Enter amount">
       <button class="action" type="submit">Lock Savings</button>
@@ -1844,7 +1844,7 @@ async function loadCentralAdminReports() {
 
   <div class="service-card">
     <h3>Deposit Funds</h3>
-    <form data-server-form data-service="Deposit">
+    <form data-transaction-form data-service="Deposit">
       <label>Deposit amount (KSh)</label>
       <input required type="number" min="1" placeholder="Enter deposit amount">
       <label>Deposit channel</label>
@@ -1896,7 +1896,7 @@ async function loadCentralAdminReports() {
 <section id="global-transfer" class="panel">
   <h2>🌍 Wakaûndū Global Transfers</h2>
 
-  <form data-server-form data-service="Global Transfer">
+  <form data-transaction-form data-service="Global Transfer">
     <label>Recipient name</label>
     <input required placeholder="Recipient name">
 
