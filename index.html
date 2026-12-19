@@ -1170,13 +1170,12 @@ async function loadCentralAdminReports() {
   memberCount.textContent = "Loading...";
 
   try {
-    if (typeof apiRequest !== "function") {
-      throw new Error("The existing API request function is unavailable.");
+        if (typeof window.wakaunduWorkflowRequest !== "function") {
+      throw new Error("The central API connection is unavailable.");
     }
 
-    const response = await apiRequest("/api/ceo/members", {
-      method: "GET"
-    });
+    const response =
+      await window.wakaunduWorkflowRequest("/api/ceo/members");
 
     if (!response || response.success !== true ||
         !Array.isArray(response.members)) {
@@ -2218,17 +2217,12 @@ function recordChamaActivity(group) {
    Server balances are authoritative for members.
    No fabricated starting balances or browser-side credits.
 */
-
 function getWallet() {
-  let walletId;
-
-  if (currentRole === "ceo") {
-    walletId = "CEO";
-  } else if (currentRole === "member" && currentCustomer) {
-    walletId = "MEMBER_" + currentCustomer.id;
-  } else {
+  if (currentRole !== "member" || !currentCustomer) {
     return null;
   }
+
+  const walletId = "MEMBER_" + currentCustomer.id;
 
   if (!wallets[walletId]) {
     wallets[walletId] = {
