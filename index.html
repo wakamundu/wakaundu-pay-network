@@ -1007,22 +1007,69 @@ main > .panel[style*="display: block"] {
 <!-- MANAGEMENT SECTION 2: FINANCE AND OPERATIONS -->
 <section id="management-finance" class="panel">
   <h2 style="color:#d6ad45;">🏦 FINANCE & OPERATIONS</h2>
-  <p>Monitor financial activity and banking services.</p>
+  <p>Manage and oversee the platform's financial operations.</p>
 
   <div class="grid">
+    <button type="button" class="action"
+      data-open="banking-operations-management">
+      🏦 Banking & Wallet Management
+    </button>
+
     <button type="button" class="action"
       data-open="history">
       📋 Transaction Oversight
     </button>
-<section id="banking-operations-management">
-    <button type="button" class="action"
-  data-open="banking-operations-management">
-  🏦 Banking & Wallet Management
-</button>
   </div>
 
   <button type="button" data-open="ceo-management" class="back">
-    ← Back to Management
+    ← Back to Central Management
+  </button>
+</section>
+
+<!-- BANKING & WALLET MANAGEMENT OVERVIEW -->
+<section id="banking-operations-management" class="panel">
+  <h2 style="color:#d6ad45;">🏦 BANKING & WALLET MANAGEMENT</h2>
+  <p>Central financial operations control for authorised management staff.</p>
+
+  <div class="service-card">
+    <h3>Financial Operations Overview</h3>
+    <p>Review and manage the platform's financial activities.</p>
+  </div>
+
+  <div class="grid">
+    <button type="button" class="action"
+      data-open="deposits">
+      💰 Deposit Management
+    </button>
+
+    <button type="button" class="action"
+      data-open="withdraw">
+      💸 Withdrawal Management
+    </button>
+
+    <button type="button" class="action"
+      data-open="account-balances">
+      👛 Wallet & Account Balances
+    </button>
+
+    <button type="button" class="action"
+      data-open="history">
+      📋 Transaction Records
+    </button>
+
+    <button type="button" class="action"
+      onclick="loadCentralAdminReports()">
+      📊 Refresh Financial Overview
+    </button>
+  </div>
+
+  <p id="bankingManagementStatus" class="result" aria-live="polite">
+    Financial management overview. Server-connected management controls
+    must be verified before financial actions are enabled.
+  </p>
+
+  <button type="button" data-open="management-finance" class="back">
+    ← Back to Finance & Operations
   </button>
 </section>
 <!-- MANAGEMENT SECTION 3: ADMINISTRATION AND OVERSIGHT -->
