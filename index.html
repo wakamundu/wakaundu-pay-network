@@ -1016,9 +1016,9 @@ main > .panel[style*="display: block"] {
     </button>
 
     <button type="button" class="action"
-      data-open="international-banking">
-      🌍 Banking & Wallet Services
-    </button>
+  data-open="banking-operations-management">
+  🏦 Banking & Wallet Management
+</button>
   </div>
 
   <button type="button" data-open="ceo-management" class="back">
@@ -1031,11 +1031,7 @@ main > .panel[style*="display: block"] {
   <p>Central administration using verified server records.</p>
 
   <div class="grid">
-    <button type="button" class="action"
-      data-open="customer-care">
-      ☎️ Customer Care
-    </button>
-
+   
     <button type="button" class="action"
       onclick="loadCentralAdminReports()">
       🔄 Refresh Central Reports
@@ -1045,17 +1041,30 @@ main > .panel[style*="display: block"] {
   <div class="service-card">
     <h3>Platform Overview</h3>
     <p>Registered Members:
-      <strong id="centralCustomersCount">Loading...</strong>
-    </p>
-    <p>Transactions:
-      <strong id="centralTransactionsCount">Not connected</strong>
-    </p>
-    <p>Chama Groups:
-      <strong id="centralChamaCount">Not connected</strong>
-    </p>
-    <p>Customer Care Requests:
-      <strong id="centralCallbacksCount">Not connected</strong>
-    </p>
+      
+<div class="service-card">
+  <h3>Central Management Operations</h3>
+
+  <p>Registered Members:
+    <strong id="centralCustomersCount">Loading...</strong>
+  </p>
+
+  <p>Transaction Management:
+    <strong id="centralTransactionsCount">Loading...</strong>
+  </p>
+
+  <p>Chama Management:
+    <strong id="centralChamaCount">Loading...</strong>
+  </p>
+
+  <p>Customer Care Management:
+    <strong id="centralCallbacksCount">Loading...</strong>
+  </p>
+
+  <p id="centralReportStatus" class="result" aria-live="polite">
+    Loading central management records...
+  </p>
+</div>
 
     <p id="centralReportStatus" class="result" aria-live="polite">
       Refresh reports to retrieve verified server records.
