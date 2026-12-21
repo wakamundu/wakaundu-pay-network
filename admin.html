@@ -185,6 +185,35 @@ small,.muted{color:var(--muted)}
   color:#e4d4ae;
   font-size:13px;
 }
+  .back-overview {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  background: #254b68;
+  color: #fff;
+  border: 1px solid #d6ad45;
+}
+
+.back-home {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  color: var(--gold2);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+#portalView, .section, .section .card {
+  min-width: 0;
+}
+
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
 @media(min-width:760px){
   main{padding:24px}
   .login{max-width:430px;margin:45px auto}
@@ -230,6 +259,9 @@ small,.muted{color:var(--muted)}
   <div id="loginStatus" class="status" aria-live="polite">
     Connect to the secure management API to continue.
   </div>
+ <a class="back-home" href="./index.html">
+  ← Back to Wakaundū Pay Home
+</a> 
 </section>
 
 
@@ -1089,6 +1121,61 @@ el("reportsRefresh").addEventListener("click", refreshAll);
 el("loadChamaButton").addEventListener("click", loadChama);
 
 addManagementControls();
+ /* RETURN TO CENTRAL OVERVIEW */
+
+function addSectionBackButtons() {
+  document.querySelectorAll(
+    "#portalView .section:not(#overview)"
+  ).forEach(section => {
+    const card = section.querySelector(":scope > .card");
+
+    if (!card || card.querySelector("[data-back-overview]")) {
+      return;
+    }
+
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "back-overview";
+    button.dataset.backOverview = "true";
+    button.textContent = "← Back to Central Overview";
+
+    card.insertBefore(button, card.firstChild);
+  });
+}
+
+addSectionBackButtons();
+
+document.addEventListener("click", event => {
+  const backButton = event.target.closest(
+    "[data-back-overview]"
+  );
+
+  if (!backButton) return;
+
+  document.querySelectorAll(
+    "#portalView .section"
+  ).forEach(section => {
+    section.classList.toggle(
+      "active",
+      section.id === "overview"
+    );
+  });
+
+  document.querySelectorAll(
+    'nav[aria-label="Management sections"] [data-section]'
+  ).forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.section === "overview"
+    );
+  });
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+});     
 
 el("membersReload")?.addEventListener("click", loadMembers);
 el("careReload")?.addEventListener("click", loadCare);
