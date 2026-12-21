@@ -1916,6 +1916,7 @@ function renderBalance() {
   if (statementLocked)
     statementLocked.textContent = formatMoney(wallet.locked);
 
+  save("wakaunduWallets", wallets);
 }
 
 /* PERSISTENT LOGIN SESSION */
@@ -1936,7 +1937,6 @@ function saveLoginSession() {
 }
 
 /* CLEAR ALL LOGIN SESSIONS */
-
 function clearLoginSession() {
   localStorage.removeItem("wakaunduLoginSession");
   sessionStorage.removeItem("wakaunduApiToken");
