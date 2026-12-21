@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -485,669 +484,633 @@ small,.muted{color:var(--muted)}
 
 </section>
 </main>
-
-
-<script>
 "use strict";
 
-/* API CONFIGURATION */
+/* WAKAÛNDŪ PAY — ADMIN MANAGEMENT CONNECTIONS */
 
-const API_BASE =
-  "https://wakaundu-pay-api.livntesy.workers.dev";
-
+const API_BASE = "https://wakaundu-pay-api.livntesy.workers.dev";
 const TOKEN_KEY = "wakaunduStaffApiToken";
 
 let staffRole = "";
-let monitoringData = null;
+let currentConversationId = "";
+let currentChamaId = "";
 
-
-/* BASIC HELPERS */
-
-function el(id){
+function el(id) {
   return document.getElementById(id);
 }
 
-function safe(value){
-  return String(value ?? "").replace(/[&<>"']/g,c=>({
-    "&":"&amp;",
-    "<":"&lt;",
-    ">":"&gt;",
-    '"':"&quot;",
-    "'":"&#39;"
+function safe(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
   }[c]));
 }
 
-function money(value){
+function money(value) {
   const n = Number(value || 0);
-
   return Number.isFinite(n)
-    ? "KSh " + n.toLocaleString("en-KE",{
-        maximumFractionDigits:2
-      })
+    ? "KSh " + n.toLocaleString("en-KE", { maximumFractionDigits: 2 })
     : "—";
 }
 
-function setStatus(id,message,type){
+function setStatus(id, message, type = "") {
   const node = el(id);
-
-  if(!node)return;
-
+  if (!node) return;
   node.textContent = message;
-
-  node.className =
-    "status" + (type ? " " + type : "");
+  node.className = "status" + (type ? " " + type : "");
 }
 
-
-/* WORKER REQUEST */
-
-async function api(path,options={}){
-
+async function api(path, options = {}) {
   const token = sessionStorage.getItem(TOKEN_KEY);
-
   const headers = {
-    "Content-Type":"application/json",
+    "Content-Type": "application/json",
     ...(options.headers || {})
   };
 
-  if(token){
-    headers.Authorization = "Bearer " + token;
-  }
+  if (token) headers.Authorization = "Bearer " + token;
 
-  const response = await fetch(
-    API_BASE + path,
-    {
-      ...options,
-      headers
-    }
-  );
+  const response = await fetch(API_BASE + path, {
+    ...options,
+    headers
+  });
 
   let data = {};
+  try { data = await response.json(); } catch (_) {}
 
-  try{
-    data = await response.json();
-  }catch(_){}
-
-  if(!response.ok || data.success === false){
+  if (!response.ok || data.success === false) {
     throw new Error(
-      data.error ||
-      data.message ||
-      ("API request failed (" + response.status + ")")
+      data.error || data.message || "Request failed (" + response.status + ")"
     );
   }
 
   return data;
 }
 
-
-/* SHOW PORTAL */
-
-function showPortal(){
-
-  el("loginView").classList.add("hidden");
-
-  el("portalView").classList.remove("hidden");
-
-  el("roleBadge").textContent =
-    staffRole.toUpperCase();
-
-  el("roleBadge").classList.remove("hidden");
-
-  el("staffIdentity").textContent =
-    staffRole === "ceo"
-      ? "CEO / ADMIN"
-      : "MANAGING DIRECTOR";
+function records(data, ...keys) {
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+  if (Array.isArray(data?.data)) return data.data;
+  return [];
 }
 
+function renderTable(targetId, rows, columns) {
+  const target = el(targetId);
+  if (!target) return;
 
-/* SHOW LOGIN */
+  if (!rows.length) {
+    target.textContent = "No records returned by the server.";
+    return;
+  }
 
-function showLogin(){
+  let html = "<table><thead><tr>";
+  html += columns.map(c => "<th>" + safe(c.label) + "</th>").join("");
+  html += "</tr></thead><tbody>";
 
+  for (const row of rows) {
+    html += "<tr>";
+    html += columns.map(c =>
+      "<td>" + (c.render ? c.render(row) : safe(c.value(row))) + "</td>"
+    ).join("");
+    html += "</tr>";
+  }
+
+  target.innerHTML = html + "</tbody></table>";
+}
+
+function actionButton(label, action, id, extra = "") {
+  return '<button type="button" data-action="' + safe(action) +
+    '" data-id="' + safe(id) + '" ' + extra + '>' +
+    safe(label) + "</button>";
+}
+
+/* LOGIN AND SESSION */
+
+function showPortal() {
+  el("loginView").classList.add("hidden");
+  el("portalView").classList.remove("hidden");
+  el("roleBadge").textContent = staffRole.toUpperCase();
+  el("roleBadge").classList.remove("hidden");
+  el("staffIdentity").textContent =
+    staffRole === "ceo" ? "CEO / ADMIN" : "MANAGING DIRECTOR";
+}
+
+function showLogin() {
   el("portalView").classList.add("hidden");
-
   el("loginView").classList.remove("hidden");
-
   el("roleBadge").classList.add("hidden");
-
   el("staffPassword").value = "";
 }
 
-
-/* STAFF LOGIN */
-
-async function signIn(){
-
+async function signIn() {
   const role = el("staffRole").value;
+  const username = el("staffUsername").value.trim();
+  const password = el("staffPassword").value;
 
-  const username =
-    el("staffUsername").value.trim();
-
-  const password =
-    el("staffPassword").value;
-
-  if(!username || !password){
-
-    setStatus(
-      "loginStatus",
-      "Enter your management username and password.",
-      "error"
-    );
-
+  if (!username || !password) {
+    setStatus("loginStatus", "Enter your username and password.", "error");
     return;
   }
 
   el("loginButton").disabled = true;
+  setStatus("loginStatus", "Authenticating...");
 
-  setStatus(
-    "loginStatus",
-    "Authenticating with the Worker..."
-  );
-
-  try{
-
-    const response = await fetch(
-      API_BASE + "/api/staff/login",
-      {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json"
-        },
-        body:JSON.stringify({
-          role,
-          username,
-          password
-        })
-      }
-    );
+  try {
+    const response = await fetch(API_BASE + "/api/staff/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role, username, password })
+    });
 
     const result = await response.json();
 
-    if(!response.ok || !result.success){
-      throw new Error(
-        result.error || "Management login failed."
-      );
+    if (!response.ok || !result.success || !result.token) {
+      throw new Error(result.error || result.message || "Login failed.");
     }
 
-    if(!result.token){
-      throw new Error(
-        "Worker did not return a session token."
-      );
-    }
-
-    sessionStorage.setItem(
-      TOKEN_KEY,
-      result.token
-    );
-
-    sessionStorage.setItem(
-      "wakaunduStaffRole",
-      role
-    );
-
+    sessionStorage.setItem(TOKEN_KEY, result.token);
+    sessionStorage.setItem("wakaunduStaffRole", role);
     staffRole = role;
 
     showPortal();
-
     await refreshAll();
-
-    setStatus(
-      "loginStatus",
-      "Signed in successfully.",
-      "ok"
-    );
-
-  }catch(error){
-
-    setStatus(
-      "loginStatus",
-      error.message,
-      "error"
-    );
-
-  }finally{
-
+    setStatus("loginStatus", "Management session started.", "ok");
+  } catch (error) {
+    setStatus("loginStatus", error.message, "error");
+  } finally {
     el("loginButton").disabled = false;
   }
 }
 
-
-/* STAFF LOGOUT */
-
-async function signOut(){
-
-  try{
-    await api(
-      "/api/logout",
-      {
-        method:"POST",
-        body:"{}"
-      }
-    );
-  }catch(_){}
+async function signOut() {
+  try {
+    await api("/api/logout", { method: "POST", body: "{}" });
+  } catch (_) {}
 
   sessionStorage.removeItem(TOKEN_KEY);
-
-  sessionStorage.removeItem(
-    "wakaunduStaffRole"
-  );
-
+  sessionStorage.removeItem("wakaunduStaffRole");
   staffRole = "";
-
-  monitoringData = null;
-
   showLogin();
 }
 
+/* CENTRAL MONITORING */
 
-/* METRICS */
-
-function metric(id,value){
-
-  el(id).textContent =
-    value === undefined || value === null
-      ? "—"
-      : String(value);
+function metric(id, value) {
+  if (el(id)) el(id).textContent = value ?? "—";
 }
 
+function renderMonitoring(data) {
+  const m = data.monitoring || data;
+  const members = m.members || {};
+  const wallets = m.wallet_totals || {};
+  const requests = records(m, "payment_requests");
+  const transactions = records(m, "recent_transactions", "transactions");
 
-/* TABLE RENDERING */
+  metric("mTotal", members.total ?? members.count ?? "—");
+  metric("mActive", members.active ?? "—");
+  metric("mInactive", members.inactive ?? "—");
+  metric("mAvailable", money(wallets.available));
+  metric("mSavings", money(wallets.savings));
+  metric("mLocked", money(wallets.locked));
 
-function renderTable(target,rows,columns){
+  renderTable("paymentRequests", requests, [
+    { label: "Reference", value: r => r.reference || r.id },
+    { label: "Type", value: r => r.request_type || r.type },
+    { label: "Amount", value: r => money(r.amount) },
+    { label: "Phone", value: r => r.phone },
+    { label: "Status", value: r => r.status },
+    { label: "Date", value: r => r.created_at }
+  ]);
 
-  if(!Array.isArray(rows) || !rows.length){
+  renderTable("transactions", transactions, [
+    { label: "Reference", value: r => r.reference || r.id },
+    { label: "Member", value: r => r.member_name || r.full_name },
+    { label: "Phone", value: r => r.phone },
+    { label: "Type", value: r => r.type || r.transaction_type },
+    { label: "Amount", value: r => money(r.amount) },
+    { label: "Status", value: r => r.status }
+  ]);
 
-    el(target).textContent =
-      "No records returned.";
+  if (el("financeSummary")) {
+    el("financeSummary").innerHTML =
+      '<div class="metric"><span>Payment requests</span><strong>' +
+      requests.length + '</strong></div>' +
+      '<div class="metric"><span>Transactions returned</span><strong>' +
+      transactions.length + "</strong></div>";
+  }
 
+  setStatus("overviewStatus", "Monitoring data loaded from D1.", "ok");
+  setStatus("financeStatus",
+    requests.length + " payment requests and " +
+    transactions.length + " transactions loaded.", "ok");
+
+  el("reportOutput").textContent =
+    "Members: " + (members.total ?? "not supplied") +
+    " | Payment requests: " + requests.length +
+    " | Transactions: " + transactions.length;
+}
+
+async function refreshMonitoring() {
+  const path = staffRole === "ceo"
+    ? "/api/ceo/monitoring"
+    : "/api/md/monitoring";
+
+  try {
+    const data = await api(path);
+    renderMonitoring(data);
+  } catch (error) {
+    setStatus("overviewStatus", error.message, "error");
+    setStatus("financeStatus", error.message, "error");
+  }
+}
+
+/* MEMBER MANAGEMENT — CEO ROUTE */
+
+async function loadMembers() {
+  if (staffRole !== "ceo") {
+    setStatus("membersStatus", "Member-wide management is restricted to CEO access.", "error");
     return;
   }
 
-  let html =
-    "<table><thead><tr>";
+  setStatus("membersStatus", "Loading member accounts...");
 
-  html += columns.map(column=>
-    "<th>" + safe(column.label) + "</th>"
-  ).join("");
+  try {
+    const data = await api("/api/ceo/members");
+    const rows = records(data, "members");
 
-  html += "</tr></thead><tbody>";
-
-  for(const row of rows){
-
-    html += "<tr>";
-
-    html += columns.map(column=>
-      "<td>" +
-      safe(column.value(row)) +
-      "</td>"
-    ).join("");
-
-    html += "</tr>";
-  }
-
-  html += "</tbody></table>";
-
-  el(target).innerHTML = html;
-}
-
-
-/* MONITORING DATA */
-
-function renderMonitoring(data){
-
-  monitoringData =
-    data.monitoring || data;
-
-  const monitoring = monitoringData;
-
-  const members =
-    monitoring.members || {};
-
-  const wallets =
-    monitoring.wallet_totals || {};
-
-  const requests =
-    monitoring.payment_requests || [];
-
-  const transactions =
-    monitoring.recent_transactions || [];
-
-
-  metric(
-    "mTotal",
-    members.total ?? members.count ?? "—"
-  );
-
-  metric(
-    "mActive",
-    members.active ?? "—"
-  );
-
-  metric(
-    "mInactive",
-    members.inactive ?? "—"
-  );
-
-  metric(
-    "mAvailable",
-    money(wallets.available)
-  );
-
-  metric(
-    "mSavings",
-    money(wallets.savings)
-  );
-
-  metric(
-    "mLocked",
-    money(wallets.locked)
-  );
-
-
-  /* PAYMENT REQUESTS */
-
-  renderTable(
-    "paymentRequests",
-    requests,
-    [
-      {
-        label:"Reference",
-        value:r=>
-          r.reference ||
-          r.request_id ||
-          r.id ||
-          "—"
-      },
-      {
-        label:"Type",
-        value:r=>
-          r.request_type ||
-          r.type ||
-          "—"
-      },
-      {
-        label:"Amount",
-        value:r=>money(r.amount)
-      },
-      {
-        label:"Phone",
-        value:r=>r.phone || "—"
-      },
-      {
-        label:"Status",
-        value:r=>r.status || "—"
-      },
-      {
-        label:"Date",
-        value:r=>r.created_at || "—"
-      }
-    ]
-  );
-
-
-  /* TRANSACTIONS */
-
-  renderTable(
-    "transactions",
-    transactions,
-    [
-      {
-        label:"Reference",
-        value:r=>
-          r.reference ||
-          r.transaction_id ||
-          r.id ||
-          "—"
-      },
-      {
-        label:"Member",
-        value:r=>
-          r.member_name ||
-          r.name ||
-          "—"
-      },
-      {
-        label:"Phone",
-        value:r=>r.phone || "—"
-      },
-      {
-        label:"Type",
-        value:r=>
-          r.type ||
-          r.transaction_type ||
-          "—"
-      },
-      {
-        label:"Amount",
-        value:r=>money(r.amount)
-      },
-      {
-        label:"Status",
-        value:r=>r.status || "—"
-      }
-    ]
-  );
-
-
-  /* FINANCE SUMMARY */
-
-  el("financeSummary").innerHTML = [
-    ["Payment requests",requests.length],
-    ["Recent transactions",transactions.length]
-  ].map(item=>
-    '<div class="metric">' +
-    '<span>' + safe(item[0]) + '</span>' +
-    '<strong>' + safe(item[1]) + '</strong>' +
-    '</div>'
-  ).join("");
-
-
-  setStatus(
-    "overviewStatus",
-    "Live monitoring data loaded from the " +
-    staffRole.toUpperCase() +
-    " monitoring endpoint.",
-    "ok"
-  );
-
-  setStatus(
-    "financeStatus",
-    "Loaded " +
-    requests.length +
-    " payment requests and " +
-    transactions.length +
-    " transactions from the server.",
-    "ok"
-  );
-
-  el("reportOutput").textContent =
-    "Monitoring report refreshed. Members: " +
-    (members.total ?? "not supplied") +
-    "; payment requests: " +
-    requests.length +
-    "; transactions: " +
-    transactions.length + ".";
-}
-
-
-/* REFRESH CENTRAL MONITORING */
-
-async function refreshAll(){
-
-  const path =
-    staffRole === "ceo"
-      ? "/api/ceo/monitoring"
-      : "/api/md/monitoring";
-
-  try{
-
-    const data = await api(path);
-
-    renderMonitoring(data);
-
-  }catch(error){
-
-    setStatus(
-      "overviewStatus",
-      error.message,
-      "error"
-    );
-
-    setStatus(
-      "financeStatus",
-      error.message,
-      "error"
-    );
+    renderTable("membersStatus", rows, [
+      { label: "Member ID", value: r => r.id || r.member_id },
+      { label: "Member", value: r => r.full_name || r.name },
+      { label: "Phone", value: r => r.phone },
+      { label: "Status", value: r => r.status },
+      { label: "Available", value: r => money(r.available) },
+      { label: "Savings", value: r => money(r.savings) }
+    ]);
+  } catch (error) {
+    setStatus("membersStatus", error.message, "error");
   }
 }
 
+/* CHAMA MANAGEMENT */
 
-/* CHAMA GROUPS */
+async function loadChama() {
+  setStatus("chamaStatus", "Loading Chama groups...");
 
-async function loadChama(){
+  try {
+    const data = await api("/api/chama/groups");
+    const groups = records(data, "groups", "chamas");
 
-  setStatus(
-    "chamaStatus",
-    "Loading Chama groups..."
-  );
-
-  try{
-
-    const data = await api(
-      "/api/chama/groups"
-    );
-
-    const groups =
-      data.groups ||
-      data.chamas ||
-      data.data ||
-      [];
-
-    renderTable(
-      "chamaGroups",
-      groups,
-      [
-        {
-          label:"Group",
-          value:g=>
-            g.name ||
-            g.chama_name ||
-            "—"
-        },
-        {
-          label:"ID",
-          value:g=>
-            g.chama_id ||
-            g.id ||
-            "—"
-        },
-        {
-          label:"Chairperson",
-          value:g=>
-            g.chairperson_name ||
-            g.chairperson_phone ||
-            "—"
-        },
-        {
-          label:"Status",
-          value:g=>g.status || "—"
+    renderTable("chamaGroups", groups, [
+      { label: "Group", value: g => g.name || g.chama_name },
+      { label: "Group ID", value: g => g.chama_id || g.id },
+      { label: "Chairperson", value: g => g.chairperson_name || g.chairperson_phone },
+      { label: "Status", value: g => g.status },
+      {
+        label: "Management",
+        render: g => {
+          const id = g.chama_id || g.id;
+          return actionButton("Members", "chama-members", id) +
+            actionButton("Contributions", "chama-contributions", id);
         }
-      ]
-    );
+      }
+    ]);
 
-    setStatus(
-      "chamaStatus",
-      "Loaded " + groups.length + " Chama groups.",
-      "ok"
-    );
-
-  }catch(error){
-
-    setStatus(
-      "chamaStatus",
-      error.message,
-      "error"
-    );
+    setStatus("chamaStatus", groups.length + " groups loaded.", "ok");
+  } catch (error) {
+    setStatus("chamaStatus", error.message, "error");
   }
 }
 
+async function loadChamaMembers(chamaId) {
+  currentChamaId = chamaId;
+  try {
+    const data = await api("/api/chama/members?chamaId=" + encodeURIComponent(chamaId));
+    const rows = records(data, "members");
 
-/* SECTION NAVIGATION */
+    renderTable("chamaGroups", rows, [
+      { label: "Member", value: r => r.full_name || r.name || r.member_id },
+      { label: "Phone", value: r => r.phone },
+      { label: "Role", value: r => r.role },
+      { label: "Status", value: r => r.status },
+      {
+        label: "Decision",
+        render: r => {
+          const id = r.id || r.membership_id;
+          if (staffRole !== "ceo" || String(r.status).toUpperCase() !== "PENDING") {
+            return safe(r.status || "—");
+          }
+          return actionButton("Approve", "chama-approve", id) +
+            actionButton("Reject", "chama-reject", id, 'class="secondary"');
+        }
+      }
+    ]);
+    setStatus("chamaStatus", "Group membership records loaded.", "ok");
+  } catch (error) {
+    setStatus("chamaStatus", error.message, "error");
+  }
+}
 
-document
-.querySelectorAll("[data-section]")
-.forEach(button=>{
+async function loadChamaContributions(chamaId) {
+  currentChamaId = chamaId;
+  try {
+    const data = await api(
+      "/api/chama/contributions?chamaId=" + encodeURIComponent(chamaId)
+    );
+    const rows = records(data, "contributions");
 
-  button.addEventListener("click",()=>{
+    renderTable("chamaGroups", rows, [
+      { label: "Contribution ID", value: r => r.id },
+      { label: "Contributor", value: r => r.contributor_member_id || r.member_id },
+      { label: "Selected Member", value: r => r.selected_member_id },
+      { label: "Amount", value: r => money(r.amount) },
+      { label: "Reference", value: r => r.reference },
+      { label: "Status", value: r => r.status }
+    ]);
+    setStatus("chamaStatus", "Contribution records loaded. Verification actions require a Worker route.", "ok");
+  } catch (error) {
+    setStatus("chamaStatus", error.message, "error");
+  }
+}
 
-    document
-    .querySelectorAll("[data-section]")
-    .forEach(item=>
-      item.classList.toggle(
-        "active",
-        item === button
-      )
+async function decideChamaMembership(id, decision) {
+  if (staffRole !== "ceo") {
+    throw new Error("Only CEO access can make this management decision.");
+  }
+
+  await api("/api/chama/members/" + encodeURIComponent(id) + "/decision", {
+    method: "POST",
+    body: JSON.stringify({ decision })
+  });
+
+  await loadChamaMembers(currentChamaId);
+}
+
+/* CUSTOMER CARE */
+
+async function loadCare() {
+  setStatus("careStatus", "Loading customer-care conversations...");
+
+  try {
+    const data = await api("/api/staff/customer-care/conversations");
+    const rows = records(data, "conversations");
+
+    renderTable("careList", rows, [
+      { label: "Conversation", value: r => r.id },
+      { label: "Member", value: r => r.full_name || r.member_name || r.member_id },
+      { label: "Phone", value: r => r.phone },
+      { label: "Subject", value: r => r.subject },
+      { label: "Status", value: r => r.status },
+      {
+        label: "Open",
+        render: r => actionButton("View messages", "care-open", r.id)
+      }
+    ]);
+
+    setStatus("careStatus", rows.length + " conversations loaded.", "ok");
+  } catch (error) {
+    setStatus("careStatus", error.message, "error");
+  }
+}
+
+async function openCareConversation(id) {
+  currentConversationId = id;
+
+  const data = await api(
+    "/api/customer-care/conversations/" + encodeURIComponent(id) + "/messages"
+  );
+
+  const messages = records(data, "messages");
+
+  renderTable("careMessages", messages, [
+    { label: "Sender", value: r => r.sender_role || r.sender_id },
+    { label: "Message", value: r => r.message },
+    { label: "Date", value: r => r.created_at }
+  ]);
+
+  el("careReplyArea").classList.remove("hidden");
+}
+
+async function sendCareReply() {
+  const message = el("careReply").value.trim();
+  if (!currentConversationId || !message) return;
+
+  await api(
+    "/api/customer-care/conversations/" +
+    encodeURIComponent(currentConversationId) + "/messages",
+    {
+      method: "POST",
+      body: JSON.stringify({ message })
+    }
+  );
+
+  el("careReply").value = "";
+  await openCareConversation(currentConversationId);
+}
+
+/* PIN RECOVERY — CEO ONLY */
+
+async function loadPinRequests() {
+  if (staffRole !== "ceo") {
+    setStatus("pinStatus", "PIN recovery management is restricted to CEO.", "error");
+    return;
+  }
+
+  try {
+    const data = await api("/api/ceo/pin-recovery/requests");
+    const rows = records(data, "requests");
+
+    renderTable("pinRequests", rows, [
+      { label: "Request ID", value: r => r.id },
+      { label: "Member", value: r => r.full_name || r.member_name || r.member_id },
+      { label: "Phone", value: r => r.phone },
+      { label: "Status", value: r => r.status },
+      { label: "Requested", value: r => r.requested_at },
+      {
+        label: "Decision",
+        render: r => {
+          if (String(r.status).toUpperCase() !== "PENDING") return safe(r.status);
+          return actionButton("Approve request", "pin-approve", r.id) +
+            actionButton("Reject", "pin-reject", r.id, 'class="secondary"');
+        }
+      }
+    ]);
+
+    setStatus("pinStatus", rows.length + " recovery requests loaded.", "ok");
+  } catch (error) {
+    setStatus("pinStatus", error.message, "error");
+  }
+}
+
+async function decidePinRequest(id, decision) {
+  await api(
+    "/api/ceo/pin-recovery/requests/" + encodeURIComponent(id) + "/decision",
+    {
+      method: "POST",
+      body: JSON.stringify({ decision })
+    }
+  );
+
+  await loadPinRequests();
+}
+
+/* WORKFLOW OVERSIGHT */
+
+async function loadOversight() {
+  const path = staffRole === "ceo"
+    ? "/api/ceo/workflow-oversight"
+    : "/api/md/workflow-oversight";
+
+  try {
+    const data = await api(path);
+    const rows = records(data, "logs", "audit_logs", "oversight", "records");
+
+    renderTable("oversightList", rows, [
+      { label: "Date", value: r => r.created_at || r.timestamp },
+      { label: "Role", value: r => r.actor_role || r.role },
+      { label: "Action", value: r => r.action },
+      { label: "Details", value: r => typeof r.details === "object"
+        ? JSON.stringify(r.details) : r.details },
+      { label: "Actor", value: r => r.actor_id }
+    ]);
+
+    setStatus("oversightStatus", rows.length + " audit records loaded.", "ok");
+  } catch (error) {
+    setStatus("oversightStatus", error.message, "error");
+  }
+}
+
+/* REPORTS AND REFRESH */
+
+async function refreshAll() {
+  await refreshMonitoring();
+
+  if (staffRole === "ceo") {
+    await loadMembers();
+    await loadPinRequests();
+  }
+
+  await loadCare();
+  await loadOversight();
+}
+
+/* CREATE MISSING MANAGEMENT CONTROLS IN EXISTING SECTIONS */
+
+function addManagementControls() {
+  const membersCard = document.querySelector("#members .card");
+  if (membersCard && !el("membersReload")) {
+    const b = document.createElement("button");
+    b.id = "membersReload";
+    b.textContent = "Load / Refresh Members";
+    membersCard.insertBefore(b, el("membersStatus"));
+  }
+
+  const careCard = document.querySelector("#care .card");
+  if (careCard && !el("careList")) {
+    const box = document.createElement("div");
+    box.innerHTML =
+      '<button id="careReload">Load Conversations</button>' +
+      '<div id="careList" class="table-wrap"></div>' +
+      '<div id="careMessages" class="table-wrap"></div>' +
+      '<div id="careReplyArea" class="hidden">' +
+      '<label for="careReply">Management reply</label>' +
+      '<input id="careReply" placeholder="Write a reply">' +
+      '<button id="careSendReply">Send Reply</button></div>' +
+      '<p id="careStatus" class="status">Waiting for server.</p>';
+    careCard.appendChild(box);
+  }
+
+  const securityCard = document.querySelector("#security .card");
+  if (securityCard && !el("pinRequests")) {
+    const box = document.createElement("div");
+    box.innerHTML =
+      '<button id="pinReload">Load PIN Recovery Requests</button>' +
+      '<div id="pinRequests" class="table-wrap"></div>' +
+      '<p id="pinStatus" class="status">Waiting for server.</p>';
+    securityCard.appendChild(box);
+  }
+
+  const oversightCard = document.querySelector("#oversight .card");
+  if (oversightCard && !el("oversightList")) {
+    const box = document.createElement("div");
+    box.innerHTML =
+      '<button id="oversightReload">Load Audit Records</button>' +
+      '<div id="oversightList" class="table-wrap"></div>' +
+      '<p id="oversightStatus" class="status">Waiting for server.</p>';
+    oversightCard.appendChild(box);
+  }
+}
+
+/* NAVIGATION */
+
+document.querySelectorAll("[data-section]").forEach(button => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll("[data-section]").forEach(item =>
+      item.classList.toggle("active", item === button)
     );
 
-    document
-    .querySelectorAll(".section")
-    .forEach(section=>
-      section.classList.toggle(
-        "active",
-        section.id === button.dataset.section
-      )
+    document.querySelectorAll("main .section").forEach(section =>
+      section.classList.toggle("active", section.id === button.dataset.section)
     );
   });
 });
 
+/* MANAGEMENT ACTIONS */
 
-/* BUTTON EVENTS */
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
 
-el("loginButton").addEventListener(
-  "click",
-  signIn
-);
+  const action = button.dataset.action;
+  const id = button.dataset.id;
 
-el("logoutButton").addEventListener(
-  "click",
-  signOut
-);
+  button.disabled = true;
 
-el("refreshButton").addEventListener(
-  "click",
-  refreshAll
-);
-
-el("reportsRefresh").addEventListener(
-  "click",
-  refreshAll
-);
-
-el("loadChamaButton").addEventListener(
-  "click",
-  loadChama
-);
-
-
-/* RESTORE STAFF SESSION */
-
-if(sessionStorage.getItem(TOKEN_KEY)){
-
-  const roleHint =
-    sessionStorage.getItem("wakaunduStaffRole");
-
-  if(roleHint === "ceo" || roleHint === "md"){
-
-    staffRole = roleHint;
-
-    showPortal();
-
-    refreshAll();
-
-  }else{
-
-    sessionStorage.removeItem(TOKEN_KEY);
+  try {
+    if (action === "chama-members") await loadChamaMembers(id);
+    if (action === "chama-contributions") await loadChamaContributions(id);
+    if (action === "chama-approve") await decideChamaMembership(id, "APPROVED");
+    if (action === "chama-reject") await decideChamaMembership(id, "REJECTED");
+    if (action === "care-open") await openCareConversation(id);
+    if (action === "pin-approve") await decidePinRequest(id, "APPROVED");
+    if (action === "pin-reject") await decidePinRequest(id, "REJECTED");
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
   }
+});
+
+/* BUTTON WIRING */
+
+el("loginButton").addEventListener("click", signIn);
+el("logoutButton").addEventListener("click", signOut);
+el("refreshButton").addEventListener("click", refreshAll);
+el("reportsRefresh").addEventListener("click", refreshAll);
+el("loadChamaButton").addEventListener("click", loadChama);
+
+addManagementControls();
+
+el("membersReload")?.addEventListener("click", loadMembers);
+el("careReload")?.addEventListener("click", loadCare);
+el("careSendReply")?.addEventListener("click", async () => {
+  try { await sendCareReply(); }
+  catch (error) { alert(error.message); }
+});
+el("pinReload")?.addEventListener("click", loadPinRequests);
+el("oversightReload")?.addEventListener("click", loadOversight);
+
+/* RESTORE SESSION */
+
+const savedRole = sessionStorage.getItem("wakaunduStaffRole");
+
+if (sessionStorage.getItem(TOKEN_KEY) &&
+    (savedRole === "ceo" || savedRole === "md")) {
+  staffRole = savedRole;
+  showPortal();
+  refreshAll();
+} else {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem("wakaunduStaffRole");
 }
 </script>
 
