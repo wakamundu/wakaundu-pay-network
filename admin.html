@@ -4,151 +4,1152 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wakaûndū Pay | Admin Dashboard</title>
+<meta name="theme-color" content="#071b2e">
+<title>Wakaûndū Pay | Management Portal</title>
+
 <style>
-body{margin:0;font-family:Arial,sans-serif;background:#071426;color:white;padding:18px}
-header{background:#102b42;padding:20px;border-radius:14px;text-align:center}
-h1{color:#35d6b0}
-h2{color:#35d6b0}
-.card{background:#102b42;padding:16px;margin:12px 0;border-radius:12px}
-.number{font-size:28px;font-weight:bold;color:#35d6b0}
-button{background:#13a98b;color:white;border:0;padding:12px 18px;border-radius:8px;margin:5px;cursor:pointer}
-button:hover{background:#087c68}
-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
-th,td{padding:9px;border-bottom:1px solid #345;text-align:left;word-break:break-word}
-small{color:#b9cbd8}
-.notice{background:#493817;padding:12px;border-radius:8px;color:#ffe5a3}
+:root{
+  --navy:#071b2e;
+  --blue:#123f69;
+  --gold:#c69a36;
+  --gold2:#d6ad45;
+  --panel:#102b42;
+  --line:#29475f;
+  --muted:#b7c8d6;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--navy);
+  color:#f4f7fa;
+  font-family:Arial,sans-serif;
+}
+header{
+  padding:18px 16px;
+  background:linear-gradient(135deg,#071b2e,#123f69);
+  border-bottom:1px solid var(--gold);
+  position:sticky;
+  top:0;
+  z-index:5;
+}
+header h1{
+  margin:0;
+  color:var(--gold2);
+  font-size:20px;
+  letter-spacing:1px;
+}
+header p{
+  margin:5px 0 0;
+  color:var(--muted);
+  font-size:11px;
+}
+main{
+  max-width:1100px;
+  margin:auto;
+  padding:16px;
+}
+.card{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:13px;
+  padding:15px;
+  margin:12px 0;
+}
+h2,h3{color:var(--gold2)}
+label{
+  display:block;
+  font-size:13px;
+  color:var(--muted);
+  margin:12px 0 5px;
+}
+input,select{
+  width:100%;
+  padding:12px;
+  border:1px solid #45647c;
+  border-radius:8px;
+  background:#071b2e;
+  color:white;
+  font-size:16px;
+}
+button{
+  border:0;
+  border-radius:8px;
+  padding:11px 14px;
+  background:var(--gold);
+  color:#071b2e;
+  font-weight:bold;
+  cursor:pointer;
+  margin:4px 3px 4px 0;
+}
+button.secondary{
+  background:#254b68;
+  color:white;
+  border:1px solid #52718a;
+}
+button:disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+.hidden{display:none!important}
+.status{
+  padding:10px;
+  border-radius:8px;
+  background:#0a2237;
+  color:var(--muted);
+  font-size:13px;
+  white-space:pre-wrap;
+}
+.status.error{
+  color:#ffb5b5;
+  border:1px solid #87434a;
+}
+.status.ok{
+  color:#a9f0d9;
+  border:1px solid #287c69;
+}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+  gap:9px;
+}
+.grid button{
+  min-height:58px;
+  width:100%;
+  margin:0;
+  background:#173e5d;
+  color:white;
+  border:1px solid #45647c;
+}
+.grid button.active{
+  background:var(--gold);
+  color:#071b2e;
+  border-color:var(--gold);
+}
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
+  gap:9px;
+}
+.metric{
+  background:#0a2237;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:12px;
+}
+.metric span{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+}
+.metric strong{
+  display:block;
+  color:var(--gold2);
+  font-size:24px;
+  margin-top:7px;
+  overflow-wrap:anywhere;
+}
+.table-wrap{overflow-x:auto}
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:12px;
+  min-width:520px;
+}
+th,td{
+  text-align:left;
+  padding:9px;
+  border-bottom:1px solid var(--line);
+  vertical-align:top;
+}
+th{color:var(--gold2)}
+small,.muted{color:var(--muted)}
+.section{display:none}
+.section.active{display:block}
+.topline{
+  display:flex;
+  gap:10px;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+}
+.pill{
+  border:1px solid var(--gold);
+  border-radius:20px;
+  padding:6px 10px;
+  color:var(--gold2);
+  font-size:12px;
+}
+.notice{
+  border-left:3px solid var(--gold);
+  padding:10px;
+  background:#182f43;
+  color:#e4d4ae;
+  font-size:13px;
+}
+@media(min-width:760px){
+  main{padding:24px}
+  .login{max-width:430px;margin:45px auto}
+}
 </style>
 </head>
+
 <body>
 
 <header>
-<h1>WAKAÛNDŪ PAY</h1>
-<h2>ADMIN DASHBOARD</h2>
-<p>NETWORK AFRICA • WAKAÛNDŪ INTERNATIONAL</p>
+  <div class="topline">
+    <div>
+      <h1>WAKAÛNDŪ PAY</h1>
+      <p>NETWORK AFRICA • CENTRAL MANAGEMENT PORTAL</p>
+    </div>
+    <span id="roleBadge" class="pill hidden">NOT SIGNED IN</span>
+  </div>
 </header>
 
-<div class="notice">
-DEMO ADMIN DASHBOARD — This page reads records stored in this browser only.
-It is not a secure remote banking administration system.
-</div>
+<main>
 
-<div class="card">
-<h2>System Overview</h2>
-<p>Registered Customers</p>
-<div class="number" id="customersCount">0</div>
-<p>Transactions</p>
-<div class="number" id="transactionsCount">0</div>
-<p>Chama Groups</p>
-<div class="number" id="chamaCount">0</div>
-<p>Callback Requests</p>
-<div class="number" id="callbacksCount">0</div>
-<button onclick="loadDashboard()">Refresh Dashboard</button>
-</div>
+<!-- MANAGEMENT LOGIN -->
 
-<div class="card">
-<h2>Registered Customers</h2>
-<div id="customersTable">No customer records found.</div>
-</div>
+<section id="loginView" class="card login">
+  <h2>Management Sign In</h2>
+  <p class="muted">CEO / Admin and Managing Director access.</p>
 
-<div class="card">
-<h2>Transactions</h2>
-<div id="transactionsTable">No transactions found.</div>
-</div>
+  <label for="staffRole">Management role</label>
+  <select id="staffRole">
+    <option value="ceo">CEO / Admin</option>
+    <option value="md">Managing Director</option>
+  </select>
 
-<div class="card">
-<h2>Chama Savings Groups</h2>
-<div id="chamaTable">No Chama groups found.</div>
-</div>
+  <label for="staffUsername">Username</label>
+  <input id="staffUsername" autocomplete="username">
 
-<div class="card">
-<h2>Customer Care Callbacks</h2>
-<div id="callbacksTable">No callback requests found.</div>
-</div>
+  <label for="staffPassword">Password</label>
+  <input id="staffPassword" type="password"
+         autocomplete="current-password">
 
-<div class="card">
-<h2>Export Reports</h2>
-<button onclick="exportData('transactions')">Export Transactions CSV</button>
-<button onclick="exportData('chama')">Export Chama CSV</button>
-<button onclick="exportData('callbacks')">Export Callbacks CSV</button>
-</div>
+  <button id="loginButton" type="button">Sign In</button>
+
+  <div id="loginStatus" class="status" aria-live="polite">
+    Connect to the secure management API to continue.
+  </div>
+</section>
+
+
+<!-- MANAGEMENT PORTAL -->
+
+<section id="portalView" class="hidden">
+
+  <div class="card topline">
+    <div>
+      <strong id="staffIdentity">Management</strong><br>
+      <small>Authenticated management session</small>
+    </div>
+
+    <div>
+      <button id="refreshButton">Refresh Data</button>
+      <button id="logoutButton" class="secondary">Sign Out</button>
+    </div>
+  </div>
+
+
+  <!-- MANAGEMENT NAVIGATION -->
+
+  <nav class="card grid" aria-label="Management sections">
+    <button class="active" data-section="overview">Central Overview</button>
+    <button data-section="members">Members</button>
+    <button data-section="finance">Banking & Finance</button>
+    <button data-section="chama">Chama Management</button>
+    <button data-section="care">Customer Care</button>
+    <button data-section="security">PIN Recovery</button>
+    <button data-section="reports">Central Reports</button>
+    <button data-section="oversight">Workflow Oversight</button>
+  </nav>
+
+
+  <!-- CENTRAL OVERVIEW -->
+
+  <section id="overview" class="section active">
+    <div class="card">
+      <h2>Central Management Overview</h2>
+      <p class="muted">
+        Live figures retrieved from Cloudflare Worker and D1.
+      </p>
+
+      <div class="metrics">
+        <div class="metric">
+          <span>Total Members</span>
+          <strong id="mTotal">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Active Members</span>
+          <strong id="mActive">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Inactive Members</span>
+          <strong id="mInactive">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Available Wallets</span>
+          <strong id="mAvailable">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Savings</span>
+          <strong id="mSavings">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Locked Funds</span>
+          <strong id="mLocked">—</strong>
+        </div>
+      </div>
+
+      <p id="overviewStatus" class="status">
+        Waiting for server data.
+      </p>
+    </div>
+  </section>
+
+
+  <!-- MEMBERS -->
+
+  <section id="members" class="section">
+    <div class="card">
+      <h2>Member Account Management</h2>
+
+      <p>
+        Member listing, account inspection, activation and suspension.
+      </p>
+
+      <div class="notice">
+        The current Worker has a member-list helper, but its staff
+        HTTP routes have not yet been confirmed. Member controls
+        must be connected to authenticated Worker endpoints.
+      </div>
+
+      <div id="membersStatus" class="status">
+        Member management endpoint not yet connected.
+      </div>
+    </div>
+  </section>
+
+
+  <!-- BANKING AND FINANCE -->
+
+  <section id="finance" class="section">
+    <div class="card">
+      <h2>Banking & Finance Operations</h2>
+
+      <p>Review wallet totals, payment requests and transactions.</p>
+
+      <div id="financeSummary" class="metrics"></div>
+
+      <h3>Deposit / Withdrawal Requests</h3>
+      <div id="paymentRequests" class="table-wrap">
+        Loading...
+      </div>
+
+      <h3>Recent Transactions</h3>
+      <div id="transactions" class="table-wrap">
+        Loading...
+      </div>
+
+      <div class="notice">
+        Payment requests are records with PENDING status.
+        Displaying them does not mean a transfer has occurred.
+        Actual settlement requires a verified payment integration.
+      </div>
+
+      <p id="financeStatus" class="status">
+        Waiting for server data.
+      </p>
+    </div>
+  </section>
+
+
+  <!-- CHAMA MANAGEMENT -->
+
+  <section id="chama" class="section">
+    <div class="card">
+      <h2>Chama Management</h2>
+
+      <p>
+        View groups and oversee membership and contributions.
+      </p>
+
+      <div class="notice">
+        CEO oversight applies across all groups. A chairperson
+        may decide membership requests only within their own group.
+        The Worker must enforce these permissions.
+      </div>
+
+      <button id="loadChamaButton">Load Chama Groups</button>
+
+      <div id="chamaGroups" class="table-wrap">
+        Not loaded.
+      </div>
+
+      <div id="chamaStatus" class="status">
+        Chama groups are retrieved from the authenticated API.
+      </div>
+    </div>
+  </section>
+
+
+  <!-- CUSTOMER CARE -->
+
+  <section id="care" class="section">
+    <div class="card">
+      <h2>Customer Care Management</h2>
+
+      <p>
+        Customer conversations, messages, complaints and callbacks.
+      </p>
+
+      <div class="notice">
+        Customer-care helper functions exist in the Worker,
+        but staff HTTP routes have not yet been confirmed.
+        This section will connect after those routes are added.
+      </div>
+
+      <div class="status">
+        No local callback data is used.
+      </div>
+    </div>
+  </section>
+
+
+  <!-- PIN RECOVERY -->
+
+  <section id="security" class="section">
+    <div class="card">
+      <h2>PIN Recovery Management</h2>
+
+      <p>Review and manage member PIN recovery requests.</p>
+
+      <div class="notice">
+        PIN recovery listing and decision helpers exist,
+        but staff routes have not yet been exposed.
+        Secure PIN reset completion also requires SMS/OTP verification.
+      </div>
+
+      <div class="status">
+        PIN reset completion is not enabled.
+      </div>
+    </div>
+  </section>
+
+
+  <!-- CENTRAL REPORTS -->
+
+  <section id="reports" class="section">
+    <div class="card">
+      <h2>Central Reports</h2>
+
+      <p>
+        Finance, membership, transaction and operations reporting.
+      </p>
+
+      <button id="reportsRefresh">Refresh Reports</button>
+
+      <div id="reportOutput" class="status">
+        Reports will use verified Worker responses only.
+      </div>
+    </div>
+  </section>
+
+
+  <!-- WORKFLOW OVERSIGHT -->
+
+  <section id="oversight" class="section">
+    <div class="card">
+      <h2>Workflow Oversight</h2>
+
+      <p>
+        Review management activity and system audit records.
+      </p>
+
+      <div class="notice">
+        The Worker has a workflow-oversight helper, but a staff
+        route has not yet been confirmed. Audit records will appear
+        here once the authenticated route is exposed.
+      </div>
+
+      <div class="status">
+        No fabricated audit activity is displayed.
+      </div>
+    </div>
+  </section>
+
+</section>
+</main>
+
 
 <script>
-function getData(key, fallback){
- try{
-  const data=JSON.parse(localStorage.getItem(key));
-  return Array.isArray(data)?data:(fallback||[]);
- }catch(e){return fallback||[];}
+"use strict";
+
+/* API CONFIGURATION */
+
+const API_BASE =
+  "https://wakaundu-pay-api.livntesy.workers.dev";
+
+const TOKEN_KEY = "wakaunduStaffApiToken";
+
+let staffRole = "";
+let monitoringData = null;
+
+
+/* BASIC HELPERS */
+
+function el(id){
+  return document.getElementById(id);
 }
 
 function safe(value){
- return String(value??"").replace(/[&<>"']/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
- });
+  return String(value ?? "").replace(/[&<>"']/g,c=>({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  }[c]));
 }
 
-function makeTable(data){
- if(!data.length)return "<p>No records found.</p>";
- const keys=[...new Set(data.flatMap(x=>Object.keys(x)))];
- return "<div style='overflow-x:auto'><table><tr>"+
- keys.map(k=>"<th>"+safe(k)+"</th>").join("")+
- "</tr>"+
- data.map(item=>"<tr>"+keys.map(k=>"<td>"+safe(item[k])+"</td>").join("")+"</tr>").join("")+
- "</table></div>";
+function money(value){
+  const n = Number(value || 0);
+
+  return Number.isFinite(n)
+    ? "KSh " + n.toLocaleString("en-KE",{
+        maximumFractionDigits:2
+      })
+    : "—";
 }
 
-function loadDashboard(){
- const customers=getData("wakaunduCustomers");
- const transactions=getData("wakaunduTransactions");
- const chama=getData("wakaunduChamas");
- const callbacks=getData("wakaunduCallbacks");
+function setStatus(id,message,type){
+  const node = el(id);
 
- document.getElementById("customersCount").textContent=customers.length;
- document.getElementById("transactionsCount").textContent=transactions.length;
- document.getElementById("chamaCount").textContent=chama.length;
- document.getElementById("callbacksCount").textContent=callbacks.length;
+  if(!node)return;
 
- document.getElementById("customersTable").innerHTML =
-makeTable(customers.map(c => ({
-  "Customer Name": c.name || c.customerName || "",
-  "Phone Number": c.phone || c.customerPhone || "",
-  "Registration Date": c.registrationDate || c.createdAt || c.date || "Not recorded"
-})));
- document.getElementById("transactionsTable").innerHTML=makeTable(transactions);
- document.getElementById("chamaTable").innerHTML=makeTable(chama);
- document.getElementById("callbacksTable").innerHTML=makeTable(callbacks);
+  node.textContent = message;
+
+  node.className =
+    "status" + (type ? " " + type : "");
 }
 
-function exportData(type){
-  if(type === "customers"){
-  alert("Customer export is disabled to protect PINs and personal information.");
-  return;
- }
- const keys={
- customers:"wakaunduCustomers",
- transactions:"wakaunduTransactions",
- chama:"wakaunduChamas",
- callbacks:"wakaunduCallbacks"
- };
- let data=getData(keys[type]||"");
- if(!data.length){alert("No records to export.");return;}
 
- const columns=[...new Set(data.flatMap(x=>Object.keys(x)))];
- const csv=[
-  columns.join(","),
-  ...data.map(row=>columns.map(k=>'"'+String(row[k]??"").replace(/"/g,'""')+'"').join(","))
- ].join("\n");
+/* WORKER REQUEST */
 
- const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
- const url=URL.createObjectURL(blob);
- const a=document.createElement("a");
- a.href=url;
- a.download="wakaundu-"+type+".csv";
- a.click();
- URL.revokeObjectURL(url);
+async function api(path,options={}){
+
+  const token = sessionStorage.getItem(TOKEN_KEY);
+
+  const headers = {
+    "Content-Type":"application/json",
+    ...(options.headers || {})
+  };
+
+  if(token){
+    headers.Authorization = "Bearer " + token;
+  }
+
+  const response = await fetch(
+    API_BASE + path,
+    {
+      ...options,
+      headers
+    }
+  );
+
+  let data = {};
+
+  try{
+    data = await response.json();
+  }catch(_){}
+
+  if(!response.ok || data.success === false){
+    throw new Error(
+      data.error ||
+      data.message ||
+      ("API request failed (" + response.status + ")")
+    );
+  }
+
+  return data;
 }
 
-loadDashboard();
+
+/* SHOW PORTAL */
+
+function showPortal(){
+
+  el("loginView").classList.add("hidden");
+
+  el("portalView").classList.remove("hidden");
+
+  el("roleBadge").textContent =
+    staffRole.toUpperCase();
+
+  el("roleBadge").classList.remove("hidden");
+
+  el("staffIdentity").textContent =
+    staffRole === "ceo"
+      ? "CEO / ADMIN"
+      : "MANAGING DIRECTOR";
+}
+
+
+/* SHOW LOGIN */
+
+function showLogin(){
+
+  el("portalView").classList.add("hidden");
+
+  el("loginView").classList.remove("hidden");
+
+  el("roleBadge").classList.add("hidden");
+
+  el("staffPassword").value = "";
+}
+
+
+/* STAFF LOGIN */
+
+async function signIn(){
+
+  const role = el("staffRole").value;
+
+  const username =
+    el("staffUsername").value.trim();
+
+  const password =
+    el("staffPassword").value;
+
+  if(!username || !password){
+
+    setStatus(
+      "loginStatus",
+      "Enter your management username and password.",
+      "error"
+    );
+
+    return;
+  }
+
+  el("loginButton").disabled = true;
+
+  setStatus(
+    "loginStatus",
+    "Authenticating with the Worker..."
+  );
+
+  try{
+
+    const response = await fetch(
+      API_BASE + "/api/staff/login",
+      {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json"
+        },
+        body:JSON.stringify({
+          role,
+          username,
+          password
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if(!response.ok || !result.success){
+      throw new Error(
+        result.error || "Management login failed."
+      );
+    }
+
+    if(!result.token){
+      throw new Error(
+        "Worker did not return a session token."
+      );
+    }
+
+    sessionStorage.setItem(
+      TOKEN_KEY,
+      result.token
+    );
+
+    sessionStorage.setItem(
+      "wakaunduStaffRole",
+      role
+    );
+
+    staffRole = role;
+
+    showPortal();
+
+    await refreshAll();
+
+    setStatus(
+      "loginStatus",
+      "Signed in successfully.",
+      "ok"
+    );
+
+  }catch(error){
+
+    setStatus(
+      "loginStatus",
+      error.message,
+      "error"
+    );
+
+  }finally{
+
+    el("loginButton").disabled = false;
+  }
+}
+
+
+/* STAFF LOGOUT */
+
+async function signOut(){
+
+  try{
+    await api(
+      "/api/logout",
+      {
+        method:"POST",
+        body:"{}"
+      }
+    );
+  }catch(_){}
+
+  sessionStorage.removeItem(TOKEN_KEY);
+
+  sessionStorage.removeItem(
+    "wakaunduStaffRole"
+  );
+
+  staffRole = "";
+
+  monitoringData = null;
+
+  showLogin();
+}
+
+
+/* METRICS */
+
+function metric(id,value){
+
+  el(id).textContent =
+    value === undefined || value === null
+      ? "—"
+      : String(value);
+}
+
+
+/* TABLE RENDERING */
+
+function renderTable(target,rows,columns){
+
+  if(!Array.isArray(rows) || !rows.length){
+
+    el(target).textContent =
+      "No records returned.";
+
+    return;
+  }
+
+  let html =
+    "<table><thead><tr>";
+
+  html += columns.map(column=>
+    "<th>" + safe(column.label) + "</th>"
+  ).join("");
+
+  html += "</tr></thead><tbody>";
+
+  for(const row of rows){
+
+    html += "<tr>";
+
+    html += columns.map(column=>
+      "<td>" +
+      safe(column.value(row)) +
+      "</td>"
+    ).join("");
+
+    html += "</tr>";
+  }
+
+  html += "</tbody></table>";
+
+  el(target).innerHTML = html;
+}
+
+
+/* MONITORING DATA */
+
+function renderMonitoring(data){
+
+  monitoringData =
+    data.monitoring || data;
+
+  const monitoring = monitoringData;
+
+  const members =
+    monitoring.members || {};
+
+  const wallets =
+    monitoring.wallet_totals || {};
+
+  const requests =
+    monitoring.payment_requests || [];
+
+  const transactions =
+    monitoring.recent_transactions || [];
+
+
+  metric(
+    "mTotal",
+    members.total ?? members.count ?? "—"
+  );
+
+  metric(
+    "mActive",
+    members.active ?? "—"
+  );
+
+  metric(
+    "mInactive",
+    members.inactive ?? "—"
+  );
+
+  metric(
+    "mAvailable",
+    money(wallets.available)
+  );
+
+  metric(
+    "mSavings",
+    money(wallets.savings)
+  );
+
+  metric(
+    "mLocked",
+    money(wallets.locked)
+  );
+
+
+  /* PAYMENT REQUESTS */
+
+  renderTable(
+    "paymentRequests",
+    requests,
+    [
+      {
+        label:"Reference",
+        value:r=>
+          r.reference ||
+          r.request_id ||
+          r.id ||
+          "—"
+      },
+      {
+        label:"Type",
+        value:r=>
+          r.request_type ||
+          r.type ||
+          "—"
+      },
+      {
+        label:"Amount",
+        value:r=>money(r.amount)
+      },
+      {
+        label:"Phone",
+        value:r=>r.phone || "—"
+      },
+      {
+        label:"Status",
+        value:r=>r.status || "—"
+      },
+      {
+        label:"Date",
+        value:r=>r.created_at || "—"
+      }
+    ]
+  );
+
+
+  /* TRANSACTIONS */
+
+  renderTable(
+    "transactions",
+    transactions,
+    [
+      {
+        label:"Reference",
+        value:r=>
+          r.reference ||
+          r.transaction_id ||
+          r.id ||
+          "—"
+      },
+      {
+        label:"Member",
+        value:r=>
+          r.member_name ||
+          r.name ||
+          "—"
+      },
+      {
+        label:"Phone",
+        value:r=>r.phone || "—"
+      },
+      {
+        label:"Type",
+        value:r=>
+          r.type ||
+          r.transaction_type ||
+          "—"
+      },
+      {
+        label:"Amount",
+        value:r=>money(r.amount)
+      },
+      {
+        label:"Status",
+        value:r=>r.status || "—"
+      }
+    ]
+  );
+
+
+  /* FINANCE SUMMARY */
+
+  el("financeSummary").innerHTML = [
+    ["Payment requests",requests.length],
+    ["Recent transactions",transactions.length]
+  ].map(item=>
+    '<div class="metric">' +
+    '<span>' + safe(item[0]) + '</span>' +
+    '<strong>' + safe(item[1]) + '</strong>' +
+    '</div>'
+  ).join("");
+
+
+  setStatus(
+    "overviewStatus",
+    "Live monitoring data loaded from the " +
+    staffRole.toUpperCase() +
+    " monitoring endpoint.",
+    "ok"
+  );
+
+  setStatus(
+    "financeStatus",
+    "Loaded " +
+    requests.length +
+    " payment requests and " +
+    transactions.length +
+    " transactions from the server.",
+    "ok"
+  );
+
+  el("reportOutput").textContent =
+    "Monitoring report refreshed. Members: " +
+    (members.total ?? "not supplied") +
+    "; payment requests: " +
+    requests.length +
+    "; transactions: " +
+    transactions.length + ".";
+}
+
+
+/* REFRESH CENTRAL MONITORING */
+
+async function refreshAll(){
+
+  const path =
+    staffRole === "ceo"
+      ? "/api/ceo/monitoring"
+      : "/api/md/monitoring";
+
+  try{
+
+    const data = await api(path);
+
+    renderMonitoring(data);
+
+  }catch(error){
+
+    setStatus(
+      "overviewStatus",
+      error.message,
+      "error"
+    );
+
+    setStatus(
+      "financeStatus",
+      error.message,
+      "error"
+    );
+  }
+}
+
+
+/* CHAMA GROUPS */
+
+async function loadChama(){
+
+  setStatus(
+    "chamaStatus",
+    "Loading Chama groups..."
+  );
+
+  try{
+
+    const data = await api(
+      "/api/chama/groups"
+    );
+
+    const groups =
+      data.groups ||
+      data.chamas ||
+      data.data ||
+      [];
+
+    renderTable(
+      "chamaGroups",
+      groups,
+      [
+        {
+          label:"Group",
+          value:g=>
+            g.name ||
+            g.chama_name ||
+            "—"
+        },
+        {
+          label:"ID",
+          value:g=>
+            g.chama_id ||
+            g.id ||
+            "—"
+        },
+        {
+          label:"Chairperson",
+          value:g=>
+            g.chairperson_name ||
+            g.chairperson_phone ||
+            "—"
+        },
+        {
+          label:"Status",
+          value:g=>g.status || "—"
+        }
+      ]
+    );
+
+    setStatus(
+      "chamaStatus",
+      "Loaded " + groups.length + " Chama groups.",
+      "ok"
+    );
+
+  }catch(error){
+
+    setStatus(
+      "chamaStatus",
+      error.message,
+      "error"
+    );
+  }
+}
+
+
+/* SECTION NAVIGATION */
+
+document
+.querySelectorAll("[data-section]")
+.forEach(button=>{
+
+  button.addEventListener("click",()=>{
+
+    document
+    .querySelectorAll("[data-section]")
+    .forEach(item=>
+      item.classList.toggle(
+        "active",
+        item === button
+      )
+    );
+
+    document
+    .querySelectorAll(".section")
+    .forEach(section=>
+      section.classList.toggle(
+        "active",
+        section.id === button.dataset.section
+      )
+    );
+  });
+});
+
+
+/* BUTTON EVENTS */
+
+el("loginButton").addEventListener(
+  "click",
+  signIn
+);
+
+el("logoutButton").addEventListener(
+  "click",
+  signOut
+);
+
+el("refreshButton").addEventListener(
+  "click",
+  refreshAll
+);
+
+el("reportsRefresh").addEventListener(
+  "click",
+  refreshAll
+);
+
+el("loadChamaButton").addEventListener(
+  "click",
+  loadChama
+);
+
+
+/* RESTORE STAFF SESSION */
+
+if(sessionStorage.getItem(TOKEN_KEY)){
+
+  const roleHint =
+    sessionStorage.getItem("wakaunduStaffRole");
+
+  if(roleHint === "ceo" || roleHint === "md"){
+
+    staffRole = roleHint;
+
+    showPortal();
+
+    refreshAll();
+
+  }else{
+
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+}
 </script>
+
 </body>
 </html>
