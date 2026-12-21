@@ -2419,6 +2419,28 @@ if (memberLoginForm) {
 
       saveLoginSession();
 
+/* REMOVE LOGIN POPUP OVERLAY */
+const loginOverlay =
+  document.getElementById("managementPopupOverlay");
+
+if (loginOverlay) loginOverlay.remove();
+
+document.querySelectorAll(".management-popup-close").forEach(button => {
+  button.remove();
+});
+
+/* HIDE LOGIN PANELS */
+document.querySelectorAll(".panel").forEach(panel => {
+  panel.style.display = "none";
+});
+
+/* SHOW MEMBER DASHBOARD */
+const publicPortal = document.getElementById("publicPortal");
+const dashboard = document.getElementById("memberDashboardContent");
+
+if (publicPortal) publicPortal.style.display = "none";
+if (dashboard) dashboard.style.display = "block";
+
       document.querySelectorAll(".panel").forEach(panel => {
         panel.style.display = "none";
       });
