@@ -1615,7 +1615,6 @@ async function apiRequest(path, options = {}) {
   return data;
 }
 
-
 /* SERVER IS THE SOURCE OF TRUTH
    Browser storage must not restore financial, customer or Chama records.
    The authenticated session token remains in sessionStorage.
@@ -2343,7 +2342,6 @@ function logoutUser() {
 });
 
 /* MEMBER LOGIN — BACKEND AUTHENTICATION */
-
 const memberLoginForm = document.getElementById("memberLoginForm");
 
 if (memberLoginForm) {
@@ -2419,16 +2417,81 @@ if (memberLoginForm) {
 
       saveLoginSession();
 
-/* REMOVE LOGIN POPUP OVERLAY */
-const loginOverlay =
-  document.getElementById("managementPopupOverlay");
+      document.querySelectorAll(".panel").forEach(panel => {
+        panel.style.display = "none";
+      });
 
-if (loginOverlay) loginOverlay.remove();
+      const publicPortal =
+        document.getElementById("publicPortal");
 
-document.querySelectorAll(".management-popup-close").forEach(button => {
-  button.remove();
+      const dashboard =
+        document.getElementById("memberDashboardContent");
+
+      if (publicPortal) publicPortal.style.display = "none";
+      if (dashboard) dashboard.style.display = "block";
+
+      updateLoggedInDisplay();
+      updateReceivingDetails(currentCustomer);
+      renderBalance();
+      renderHistory();
+
+      result.textContent = "";
+      this.reset();
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+
+    } catch (error) {
+      clearLoginSession();
+
+      result.textContent =
+        "Member login failed: " + error.message;
+
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+}
+
+/* HIDE PANELS AT START */
+document.querySelectorAll(".panel").forEach(panel => {
+  panel.style.display = "none";
 });
 
+  /* REMOVE PREVIOUS POPUP */
+  const oldOverlay = document.getElementById("managementPopupOverlay");
+  if (oldOverlay) oldOverlay.remove();
+
+  document.querySelectorAll(".management-popup-close").forEach(button => {
+    button.remove();
+  });
+
+  /* RESET ALL PANELS BEFORE OPENING THE NEXT ONE */
+  document.querySelectorAll(".panel").forEach(item => {
+    item.classList.remove("management-popup");
+
+    [
+      "position", "zIndex", "top", "left", "transform",
+      "width", "maxWidth", "maxHeight", "height",
+      "overflowY", "overflowX", "margin", "boxShadow",
+      "border", "background", "borderRadius", "padding"
+    ].forEach(property => {
+      item.style[property] = "";
+    });
+
+    item.style.display = "none";
+  });
+
+  const publicPortal = document.getElementById("publicPortal");
+  const memberDashboard = document.getElementById("memberDashboardContent");
+
+  if (publicPortal) publicPortal.style.display = "none";
+  if (memberDashboard) memberDashboard.style.display = "none";
+
+  /* SELECT THE CORRECT BACK DESTINATION */
+  const returnToManagement = managementReturnPanels.includes(id);
+
+  let returnTarget = "publicPortal";
+   
 /* HIDE LOGIN PANELS */
 document.querySelectorAll(".panel").forEach(panel => {
   panel.style.display = "none";
@@ -2513,212 +2576,6 @@ const publicPanels = [
     alert("This service section is not yet available.");
     return;
   }
-
-  /* REMOVE PREVIOUS POPUP */
-  const oldOverlay = document.getElementById("managementPopupOverlay");
-  if (oldOverlay) oldOverlay.remove();
-
-  document.querySelectorAll(".management-popup-close").forEach(button => {
-    button.remove();
-  });
-
-  /* RESET ALL PANELS BEFORE OPENING THE NEXT ONE */
-  document.querySelectorAll(".panel").forEach(item => {
-    item.classList.remove("management-popup");
-
-    [
-      "position", "zIndex", "top", "left", "transform",
-      "width", "maxWidth", "maxHeight", "height",
-      "overflowY", "overflowX", "margin", "boxShadow",
-      "border", "background", "borderRadius", "padding"
-    ].forEach(property => {
-      item.style[property] = "";
-    });
-
-    item.style.display = "none";
-  });
-
-  const publicPortal = document.getElementById("publicPortal");
-  const memberDashboard = document.getElementById("memberDashboardContent");
-
-  if (publicPortal) publicPortal.style.display = "none";
-  if (memberDashboard) memberDashboard.style.display = "none";
-
-
-
-  /* SELECT THE CORRECT BACK DESTINATION */
-  const returnToManagement = managementReturnPanels.includes(id);
-
-  let returnTarget = "publicPortal";
-
-  if (returnToManagement) {
-    returnTarget = "ceo-management";
-  } else if (currentRole === "ceo") {
-    returnTarget = "ceo-dashboard";
-  } else if (currentRole === "md") {
-    returnTarget = "md-dashboard";
-  } else if (currentRole === "member") {
-    returnTarget = "memberDashboardContent";
-  }
-
-  /* CREATE THE SHARED POPUP OVERLAY */
-  const overlay = document.createElement("div");
-  overlay.id = "managementPopupOverlay";
-
-  Object.assign(overlay.style, {
-    position: "fixed",
-    inset: "0",
-    zIndex: "9998",
-    background: "rgba(0,0,0,0.78)"
-  });
-
-  document.body.appendChild(overlay);
-
-  /* CONTROL THE POPUP SIZE AND INTERNAL SCROLL */
-  Object.assign(panel.style, {
-    display: "block",
-    position: "fixed",
-    zIndex: "9999",
-    top: "50%",
-    left: "50%",
-    transform: "translate(-50%, -50%)",
-    width: "calc(100% - 24px)",
-    maxWidth: "650px",
-    height: "auto",
-    maxHeight: "85vh",
-    overflowY: "auto",
-    overflowX: "hidden",
-    margin: "0",
-    background: "#071b2e",
-    border: "2px solid #d6ad45",
-    borderRadius: "16px",
-    padding: "14px",
-    boxShadow: "0 10px 40px rgba(0,0,0,0.6)",
-    WebkitOverflowScrolling: "touch"
-  });
-
-  panel.classList.add("management-popup");
-
-  /* COMPACT CENTRAL MANAGEMENT MEMBERS MENU */
-  if (id === "management-members") {
-    panel.style.maxHeight = "82vh";
-    panel.style.padding = "12px";
-
-    const heading = panel.querySelector("h2");
-    const description = panel.querySelector("p");
-    const grid = panel.querySelector(".grid");
-    const backButton = panel.querySelector(
-      'button.back[data-open="ceo-management"]'
-    );
-
-    if (heading) {
-      heading.style.fontSize = "18px";
-      heading.style.margin = "2px 0 6px";
-    }
-
-    if (description) {
-      description.style.fontSize = "11px";
-      description.style.margin = "3px 0 8px";
-    }
-
-    if (grid) {
-      grid.style.display = "grid";
-      grid.style.gridTemplateColumns = "repeat(2,minmax(0,1fr))";
-      grid.style.gap = "7px";
-
-      Array.from(grid.querySelectorAll("button")).forEach((button, index) => {
-        button.style.minHeight = "52px";
-        button.style.padding = "8px 5px";
-        button.style.fontSize = "12px";
-
-        if (index === 2) {
-          button.style.gridColumn = "1 / -1";
-        }
-      });
-    }
-
-    if (backButton) {
-      backButton.style.position = "sticky";
-      backButton.style.bottom = "0";
-      backButton.style.zIndex = "6";
-      backButton.style.width = "100%";
-      backButton.style.marginTop = "8px";
-      backButton.style.background = "#123f69";
-      backButton.style.color = "#ffffff";
-      backButton.style.border = "1px solid #d6ad45";
-    }
-  }
-
-  /* RESTORE THE CORRECT HOME WHEN A POPUP CLOSES */
-  function closePopup() {
-    const activeOverlay = document.getElementById("managementPopupOverlay");
-    if (activeOverlay) activeOverlay.remove();
-
-    document.querySelectorAll(".management-popup-close").forEach(button => {
-      button.remove();
-    });
-
-    panel.classList.remove("management-popup");
-    panel.style.display = "none";
-
-    if (returnTarget === "ceo-management") {
-      openPanel("ceo-management");
-      return;
-    }
-
-    document.querySelectorAll(".panel").forEach(item => {
-      item.style.display = "none";
-    });
-
-    if (publicPortal) publicPortal.style.display = "none";
-    if (memberDashboard) memberDashboard.style.display = "none";
-
-    const home = document.getElementById(returnTarget);
-
-    if (home) {
-      home.style.display = "block";
-    }
-
-    if (returnTarget === "memberDashboardContent") {
-      renderBalance();
-    }
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth"
-    });
-  }
-
-  /* CLOSE BUTTON */
-  const closeButton = document.createElement("button");
-  closeButton.type = "button";
-  closeButton.className = "management-popup-close";
-  closeButton.textContent = returnToManagement
-    ? "✕ CLOSE — BACK TO MANAGEMENT"
-    : "✕ CLOSE — BACK TO HOME";
-
-  Object.assign(closeButton.style, {
-    display: "block",
-    position: "sticky",
-    top: "0",
-    zIndex: "10",
-    width: "100%",
-    padding: "12px",
-    marginBottom: "12px",
-    color: "#071b2e",
-    background: "linear-gradient(135deg,#d6ad45,#f3c64e)",
-    border: "0",
-    borderRadius: "10px",
-    fontWeight: "bold",
-    fontSize: "13px"
-  });
-
-  closeButton.addEventListener("click", closePopup);
-  panel.prepend(closeButton);
-
-  /* TAPPING THE DARK BACKGROUND ALSO CLOSES THE POPUP */
-  overlay.addEventListener("click", closePopup);
-}
 
 /* NAVIGATION CONTROLS */
 document.addEventListener("click", function(event) {
