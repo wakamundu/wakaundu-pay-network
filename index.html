@@ -793,14 +793,28 @@ main > .panel[style*="display: block"] {
   <p>Welcome to WakaunduPay Global</p>
   
 <div style="display:grid;grid-template-columns:1fr;gap:14px;max-width:420px;margin:auto;">
-  <button class="register-btn" data-open="member-login">
-    👤 MEMBER LOGIN / MEMBER REGISTRATION
-  </button>
-  <a href="./admin.html"
+
+  <!-- FIRST ARTWORK BUTTON: CEO -->
+  <a href="./admin.html?role=ceo"
      class="register-btn"
      style="display:block;text-decoration:none;text-align:center;">
-    🛡️ STAFF ADMINISTRATION PORTAL
+    🛡️ CEO / ADMIN LOGIN
   </a>
+
+  <!-- SECOND ARTWORK BUTTON: MD -->
+  <a href="./admin.html?role=md"
+     class="register-btn"
+     style="display:block;text-decoration:none;text-align:center;">
+    🏢 MANAGING DIRECTOR LOGIN
+  </a>
+
+  <!-- THIRD ARTWORK BUTTON: MEMBER -->
+  <button type="button"
+          class="register-btn"
+          data-open="member-login">
+    👤 MEMBER LOGIN / REGISTRATION
+  </button>
+
 </div>
 
 </section>
