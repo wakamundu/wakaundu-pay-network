@@ -337,9 +337,9 @@ small,.muted{color:var(--muted)}
   <div id="loginStatus" class="status" aria-live="polite">
     Connect to the secure management API to continue.
   </div>
- <a class="back-home" href="./index.html">
-button.textContent = "← Back to Central Overview";
-</a> 
+<a class="back-home" href="./index.html">
+  ← Back to Home
+</a>
 </section>
 
 
@@ -363,7 +363,7 @@ button.textContent = "← Back to Central Overview";
   <!-- MANAGEMENT NAVIGATION -->
 
   <nav class="card grid" aria-label="Management sections">
-    <button class="active" data-section="overview">Central Overview</button>
+    <button class="active" data-section="overview">Dashboard</button>
     <button data-section="members">Members</button>
     <button data-section="finance">Banking & Finance</button>
     <button data-section="chama">Chama Management</button>
@@ -373,8 +373,7 @@ button.textContent = "← Back to Central Overview";
     <button data-section="oversight">Workflow Oversight</button>
   </nav>
 
-
-  <!-- CENTRAL OVERVIEW -->
+<h2>Central Management Dashboard</h2>
 
   <section id="overview" class="section active">
     <div class="card">
@@ -421,7 +420,6 @@ button.textContent = "← Back to Central Overview";
     </div>
   </section>
 
-
   <!-- MEMBERS -->
 
   <section id="members" class="section">
@@ -443,7 +441,6 @@ button.textContent = "← Back to Central Overview";
       </div>
     </div>
   </section>
-
 
   <!-- BANKING AND FINANCE -->
 
@@ -477,7 +474,6 @@ button.textContent = "← Back to Central Overview";
     </div>
   </section>
 
-
   <!-- CHAMA MANAGEMENT -->
 
   <section id="chama" class="section">
@@ -506,7 +502,6 @@ button.textContent = "← Back to Central Overview";
     </div>
   </section>
 
-
   <!-- CUSTOMER CARE -->
 
   <section id="care" class="section">
@@ -529,7 +524,6 @@ button.textContent = "← Back to Central Overview";
     </div>
   </section>
 
-
   <!-- PIN RECOVERY -->
 
   <section id="security" class="section">
@@ -549,7 +543,6 @@ button.textContent = "← Back to Central Overview";
       </div>
     </div>
   </section>
-
 
   <!-- CENTRAL REPORTS -->
 
@@ -1150,7 +1143,27 @@ function addManagementControls() {
     oversightCard.appendChild(box);
   }
 }
+/* ADD BACK BUTTONS TO ALL DASHBOARD POPUPS */
+function addSectionBackButtons() {
+  document.querySelectorAll(
+    "#portalView .section:not(#overview)"
+  ).forEach(section => {
+    const card = section.querySelector(".card");
 
+    if (!card || card.querySelector("[data-back-overview]")) {
+      return;
+    }
+
+    const backButton = document.createElement("button");
+
+    backButton.type = "button";
+    backButton.className = "back-overview";
+    backButton.dataset.backOverview = "";
+    backButton.textContent = "← Back to Dashboard";
+
+    card.insertBefore(backButton, card.firstChild);
+  });
+}
 /* NAVIGATION */
 
 document.querySelectorAll("[data-section]").forEach(button => {
