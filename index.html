@@ -4302,28 +4302,107 @@ document.getElementById("requestMoneyForm")
   }
 });
 
-/* RESTORE LOGIN AFTER PAGE REFRESH */
+/* RESTORE MEMBER LOGIN AFTER PAGE REFRESH */
+
 async function restoreLoginSession() {
   const token = sessionStorage.getItem("wakaunduApiToken");
-  const savedText = localStorage.getItem("wakaunduLoginSession");
 
-  // No saved authenticated session: show the public portal.
-  if (!token || !savedText) {
+  const portal = document.getElementById("publicPortal");
+  const dashboard = document.getElementById("memberDashboardContent");
+  const loginMessage = document.getElementById("memberLoginMessage");
+
+  // No authentication token: return to public home.
+  if (!token) {
     currentRole = null;
     currentCustomer = null;
 
-    const portal = document.getElementById("publicPortal");
-    const memberDashboard =
-      document.getElementById("memberDashboardContent");
-
     if (portal) portal.style.display = "block";
-    if (memberDashboard) memberDashboard.style.display = "none";
+    if (dashboard) dashboard.style.display = "none";
 
     updateLoggedInDisplay();
     renderBalance();
-    renderHistory();
     return;
   }
+
+  try {
+    // Verify the saved token against the real Cloudflare session.
+    const meData = await apiRequest("/api/me");
+
+    const member = meData.member || meData.user || meData;
+
+    const memberId = member.id || member.member_id;
+
+    if (!memberId) {
+      throw new Error("Member details were not returned.");
+    }
+
+    if (
+      member.status &&
+      String(member.status).toUpperCase() !== "ACTIVE"
+    ) {
+      throw new Error("Your member account is not active.");
+    }
+
+    // Restore authenticated member identity.
+    currentCustomer = {
+      id: memberId,
+      name: member.full_name || member.name || "Member",
+      phone: member.phone || "",
+      status: member.status || "ACTIVE",
+      profilePhoto: ""
+    };
+
+    currentRole = "member";
+
+    // Restore the actual wallet from Cloudflare D1.
+    await refreshMemberWallet();
+
+    // Hide login and show member dashboard.
+    document.querySelectorAll(".panel").forEach(panel => {
+      panel.style.display = "none";
+    });
+
+    if (portal) portal.style.display = "none";
+    if (dashboard) dashboard.style.display = "block";
+
+    updateLoggedInDisplay();
+    updateReceivingDetails(currentCustomer);
+
+    renderBalance();
+    await renderHistory();
+
+    if (loginMessage) loginMessage.textContent = "";
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+  } catch (error) {
+    console.error("Member session restoration failed:", error);
+
+    const message = String(error.message || "");
+
+    // Clear the token only when authentication is rejected.
+    if (/expired|invalid credentials|unauthorized|401|not active/i.test(message)) {
+      clearLoginSession();
+      currentRole = null;
+      currentCustomer = null;
+    }
+
+    if (portal) portal.style.display = "block";
+    if (dashboard) dashboard.style.display = "none";
+
+    updateLoggedInDisplay();
+
+    if (loginMessage) {
+      loginMessage.textContent =
+        message.includes("Failed to fetch")
+          ? "Cannot reach the server. Your saved session has been retained. Refresh to retry."
+          : message;
+    }
+  }
+}
+
+// Run restoration once the page scripts are ready.
+restoreLoginSession();
 
 /* RUN SESSION RESTORATION AFTER FUNCTIONS ARE READY */
 restoreLoginSession();
