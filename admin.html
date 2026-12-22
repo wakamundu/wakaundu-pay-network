@@ -106,24 +106,65 @@ button:disabled{
   color:#a9f0d9;
   border:1px solid #287c69;
 }
-.grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
-  gap:9px;
+/* MANAGEMENT NAVIGATION BUTTONS */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  background: linear-gradient(145deg, #102b42, #0a2237);
+  border: 1px solid #29475f;
+  border-radius: 16px;
 }
-.grid button{
-  min-height:58px;
-  width:100%;
-  margin:0;
-  background:#173e5d;
-  color:white;
-  border:1px solid #45647c;
+
+.grid button {
+  width: 100%;
+  min-height: 62px;
+  margin: 0;
+  padding: 12px 10px;
+  border-radius: 12px;
+  background: #173e5d;
+  color: #f4f7fa;
+  border: 1px solid #45647c;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  text-align: center;
+  box-shadow: 0 3px 8px rgba(0,0,0,.18);
+  transition: background .2s ease, transform .2s ease,
+              border-color .2s ease;
 }
-.grid button.active{
-  background:var(--gold);
-  color:#071b2e;
-  border-color:var(--gold);
+
+.grid button:hover {
+  background: #245477;
+  border-color: #d6ad45;
+  transform: translateY(-2px);
 }
+
+.grid button.active {
+  background: linear-gradient(135deg, #d6ad45, #c69a36);
+  color: #071b2e;
+  border: 1px solid #f0d17b;
+  box-shadow: 0 4px 12px rgba(198,154,54,.25);
+}
+
+.grid button:focus-visible {
+  outline: 3px solid #f0d17b;
+  outline-offset: 3px;
+}
+
+@media (max-width: 380px) {
+  .grid {
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .grid button {
+    min-height: 56px;
+    padding: 10px 6px;
+    font-size: 12px;
+  }
+  
 .metrics{
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
