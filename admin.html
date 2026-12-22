@@ -259,6 +259,43 @@ small,.muted{color:var(--muted)}
   main{padding:24px}
   .login{max-width:430px;margin:45px auto}
 }
+  
+/* FULL-SCREEN MANAGEMENT POPUPS */
+#portalView .section.active:not(#overview) {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  width: 100%;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 12px;
+  background: rgba(3, 15, 27, 0.97);
+}
+
+#portalView .section.active:not(#overview) > .card {
+  width: 100%;
+  max-width: 900px;
+  min-height: 80vh;
+  margin: 12px auto;
+  padding: 18px;
+  border: 1px solid #d6ad45;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.5);
+}
+
+.back-overview {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, #d6ad45, #c69a36);
+  color: #071b2e;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
 </style>
 </head>
 
@@ -301,7 +338,7 @@ small,.muted{color:var(--muted)}
     Connect to the secure management API to continue.
   </div>
  <a class="back-home" href="./index.html">
-button.innerHTML = "← Back to Home";
+button.textContent = "← Back to Central Overview";
 </a> 
 </section>
 
