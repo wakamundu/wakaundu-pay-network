@@ -2444,51 +2444,6 @@ if (memberLoginForm) {
   });
 }
 
-/* HIDE PANELS AT START */
-document.querySelectorAll(".panel").forEach(panel => {
-  panel.style.display = "none";
-});
-
-  /* REMOVE PREVIOUS POPUP */
-  const oldOverlay = document.getElementById("managementPopupOverlay");
-  if (oldOverlay) oldOverlay.remove();
-
-  document.querySelectorAll(".management-popup-close").forEach(button => {
-    button.remove();
-  });
-
-  /* RESET ALL PANELS BEFORE OPENING THE NEXT ONE */
-  document.querySelectorAll(".panel").forEach(item => {
-    item.classList.remove("management-popup");
-
-    [
-      "position", "zIndex", "top", "left", "transform",
-      "width", "maxWidth", "maxHeight", "height",
-      "overflowY", "overflowX", "margin", "boxShadow",
-      "border", "background", "borderRadius", "padding"
-    ].forEach(property => {
-      item.style[property] = "";
-    });
-
-    item.style.display = "none";
-  });
-
-  const publicPortal = document.getElementById("publicPortal");
-  const memberDashboard = document.getElementById("memberDashboardContent");
-
-  if (publicPortal) publicPortal.style.display = "none";
-  if (memberDashboard) memberDashboard.style.display = "none";
-
-  /* SELECT THE CORRECT BACK DESTINATION */
-  const returnToManagement = managementReturnPanels.includes(id);
-
-  let returnTarget = "publicPortal";
-   
-/* HIDE LOGIN PANELS */
-document.querySelectorAll(".panel").forEach(panel => {
-  panel.style.display = "none";
-});
-
 /* SHOW MEMBER DASHBOARD */
 const publicPortal = document.getElementById("publicPortal");
 const dashboard = document.getElementById("memberDashboardContent");
@@ -2535,7 +2490,6 @@ if (dashboard) dashboard.style.display = "block";
 document.querySelectorAll(".panel").forEach(panel => {
   panel.style.display = "none";
 });
-  
 /* OPEN ALL SERVICE PANELS AS MANAGED POPUPS */
 function openPanel(id) {
 const publicPanels = [
@@ -2568,7 +2522,25 @@ const publicPanels = [
     alert("This service section is not yet available.");
     return;
   }
+  // Close other panels before opening the selected one.
+  document.querySelectorAll(".panel").forEach(item => {
+    item.style.display = "none";
+  });
 
+  const publicPortal = document.getElementById("publicPortal");
+  const memberDashboard =
+    document.getElementById("memberDashboardContent");
+
+  if (publicPortal) publicPortal.style.display = "none";
+  if (memberDashboard) memberDashboard.style.display = "none";
+
+  panel.style.display = "block";
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+}
 /* NAVIGATION CONTROLS */
 document.addEventListener("click", function(event) {
   const openButton = event.target.closest("[data-open]");
@@ -4394,6 +4366,7 @@ async function restoreLoginSession() {
     renderHistory();
     return;
   }
+}
    
 /* RUN SESSION RESTORATION AFTER FUNCTIONS ARE READY */
 restoreLoginSession();
