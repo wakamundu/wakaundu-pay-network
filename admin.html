@@ -1200,28 +1200,49 @@ el("reportsRefresh").addEventListener("click", refreshAll);
 el("loadChamaButton").addEventListener("click", loadChama);
 
 addManagementControls();
- /* RETURN TO CENTRAL OVERVIEW */
+/* ALL BACK BUTTONS RETURN DIRECTLY HOME */
+document.addEventListener("click", function(event) {
+  const homeButton = event.target.closest("[data-home]");
 
-function addSectionBackButtons() {
-  document.querySelectorAll(
-    "#portalView .section:not(#overview)"
-  ).forEach(section => {
-    const card = section.querySelector(":scope > .card");
+  if (!homeButton) return;
 
-    if (!card || card.querySelector("[data-back-overview]")) {
-      return;
-    }
-
-    const button = document.createElement("button");
-
-    button.type = "button";
-    button.className = "back-overview";
-    button.dataset.backOverview = "true";
-    button.textContent = "← Back to Central Overview";
-
-    card.insertBefore(button, card.firstChild);
+  // Close every popup
+  document.querySelectorAll(".panel").forEach(panel => {
+    panel.style.display = "none";
   });
-}
+
+  // Hide all home screens first
+  const publicPortal = document.getElementById("publicPortal");
+  const memberDashboard =
+    document.getElementById("memberDashboardContent");
+  const ceoDashboard = document.getElementById("ceo-dashboard");
+  const mdDashboard = document.getElementById("md-dashboard");
+
+  [publicPortal, memberDashboard, ceoDashboard, mdDashboard]
+    .forEach(screen => {
+      if (screen) screen.style.display = "none";
+    });
+
+  // Always return to the correct home
+  if (currentRole === "member") {
+    if (memberDashboard) memberDashboard.style.display = "block";
+    renderBalance();
+
+  } else if (currentRole === "ceo") {
+    if (ceoDashboard) ceoDashboard.style.display = "block";
+
+  } else if (currentRole === "md") {
+    if (mdDashboard) mdDashboard.style.display = "block";
+
+  } else {
+    if (publicPortal) publicPortal.style.display = "block";
+  }
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+});
 
 addSectionBackButtons();
 
