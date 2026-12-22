@@ -2444,48 +2444,6 @@ if (memberLoginForm) {
   });
 }
 
-/* SHOW MEMBER DASHBOARD */
-const publicPortal = document.getElementById("publicPortal");
-const dashboard = document.getElementById("memberDashboardContent");
-
-if (publicPortal) publicPortal.style.display = "none";
-if (dashboard) dashboard.style.display = "block";
-
-      document.querySelectorAll(".panel").forEach(panel => {
-        panel.style.display = "none";
-      });
-
-      const publicPortal =
-        document.getElementById("publicPortal");
-
-      const dashboard =
-        document.getElementById("memberDashboardContent");
-
-      if (publicPortal) publicPortal.style.display = "none";
-      if (dashboard) dashboard.style.display = "block";
-
-      updateLoggedInDisplay();
-      updateReceivingDetails(currentCustomer);
-      renderBalance();
-      renderHistory();
-
-      result.textContent = "";
-      this.reset();
-
-      window.scrollTo({ top: 0, behavior: "smooth" });
-
-    } catch (error) {
-      clearLoginSession();
-
-      result.textContent =
-        "Member login failed: " + error.message;
-
-    } finally {
-      if (submitButton) submitButton.disabled = false;
-    }
-  });
-}
-
 /* HIDE PANELS AT START */
 document.querySelectorAll(".panel").forEach(panel => {
   panel.style.display = "none";
