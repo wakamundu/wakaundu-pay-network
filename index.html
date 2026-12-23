@@ -4401,10 +4401,7 @@ async function restoreLoginSession() {
   }
 }
 
-// Run restoration once the page scripts are ready.
-restoreLoginSession();
-
-/* RUN SESSION RESTORATION AFTER FUNCTIONS ARE READY */
+// Restore the authenticated member session once.
 restoreLoginSession();
 
 if (!currentRole) {
