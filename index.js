@@ -5207,6 +5207,7 @@ export default {
       await ensureCoreTables(env.DB);
       await ensureExtraTables(env.DB);
       await ensureSocialTables(env.DB);
+      ensureSocialCallTables(env.DB)
        
       const result = await handle(request, env);
 
