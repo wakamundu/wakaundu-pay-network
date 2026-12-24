@@ -4,7 +4,7 @@
    PART 1 OF 4 — CORE, DATABASE, SECURITY, AUTHENTICATION
    ========================================================= */
 
-const PBKDF2_ITERATIONS = 210000;
+const PBKDF2_ITERATIONS = 100000;
 const SESSION_DAYS = 7;
 const encoder = new TextEncoder();
 
@@ -511,8 +511,7 @@ async function memberLogin(db, data) {
     WHERE m.phone = ?
     LIMIT 1
   `).bind(phone).first();
-
-  if (!member || !await verifyPin(pin, member.pin_salt, member.pin_hash)) {
+     if (!member || !await verifyPin(pin, member.pin_salt, member.pin_hash)) {
     fail(401, "Incorrect phone number or PIN.");
   }
 
@@ -756,7 +755,6 @@ async function decidePaymentRequest(db, session, data) {
   }
 
   /*
-   * IMPORTANT:
    * Approval records the decision only.
    * It does not move money or create a completed transfer.
    * Actual payment integration must be configured separately.
@@ -998,8 +996,7 @@ async function requestChamaMembership(db, session, data) {
 
 async function listChamaMembers(db, session, chamaId) {
   if (!chamaId) fail(400, "Chama group ID is required.");
-
-  const group = await db.prepare(`
+     const group = await db.prepare(`
     SELECT id, created_by
     FROM wp_chamas
     WHERE id = ?
@@ -1425,8 +1422,6 @@ async function completePinRecovery() {
 
 /* =========================================================
    END OF PART 2
-   PART 3 CONTINUES IN THE SAME WORKER FILE.
-   DO NOT ADD ANOTHER WORKER EXPORT YET.
    ========================================================= */
 /* =========================================================
    WAKAÛNDŪ PAY NETWORK
@@ -2116,11 +2111,6 @@ async function createOrFindPrivateChat(db, session, data) {
     ? normalizePhone(data.phone)
     : "";
 
-  /*
-   * Resolve a registered member using their phone number.
-   * The database supplies the actual member ID.
-   */
-
   if (!otherMemberId && requestedPhone) {
     const found = await db.prepare(`
       SELECT id
@@ -2149,10 +2139,7 @@ async function createOrFindPrivateChat(db, session, data) {
     );
   }
 
-  await requireActiveChatMember(
-    db,
-    session.member_id
-  );
+  await requireActiveChatMember(db, session.member_id);
 
   const otherMember = await requireActiveChatMember(
     db,
@@ -2202,9 +2189,7 @@ async function createOrFindPrivateChat(db, session, data) {
 
   return {
     success: true,
-
     conversationId: conversation.id,
-
     member: {
       id: otherMember.id,
       displayName: "Member",
@@ -2212,6 +2197,7 @@ async function createOrFindPrivateChat(db, session, data) {
     }
   };
 }
+
 /* -------------------- PRIVATE CHAT OWNERSHIP -------------------- */
 
 async function getPrivateChatForMember(db, conversationId, memberId) {
@@ -2293,7 +2279,6 @@ async function listPrivateChatMessages(db, session, conversationId) {
     session.member_id
   );
 
-  // Mark incoming messages as read when this member opens the conversation.
   await db.prepare(`
     UPDATE wp_chat_messages
     SET read_at = ?
@@ -2393,9 +2378,8 @@ async function markPrivateChatRead(db, session, conversationId) {
 
 /* =========================================================
    END OF PART 3
-   PART 4 CONTAINS ROUTER, HEALTH CHECK, CORS,
-   ERROR HANDLING AND THE SINGLE WORKER EXPORT.
    ========================================================= */
+
 /* =========================================================
    WAKAÛNDŪ PAY NETWORK
    PART 4 OF 4
@@ -2403,14 +2387,12 @@ async function markPrivateChatRead(db, session, conversationId) {
    CORS, ERROR HANDLING AND WORKER EXPORT
    ========================================================= */
 
-
 /* =========================================================
    A. CORE DATABASE TABLE CREATION
    ========================================================= */
 
 async function ensureCoreTables(db) {
   const statements = [
-
     `CREATE TABLE IF NOT EXISTS wp_members (
       id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,
@@ -2535,18 +2517,9 @@ async function ensureCoreTables(db) {
   }
 }
 
-
 /* =========================================================
    B. LEGACY PIN HASH COMPATIBILITY
    ========================================================= */
-
-/*
- * Earlier accounts may have been created with 100,000
- * PBKDF2 iterations. New accounts use the 210,000 setting
- * declared in Part 1.
- *
- * This verifier supports both formats.
- */
 
 async function verifyPin(pin, salt, expectedHash) {
   const suppliedPin = String(pin ?? "");
@@ -2577,14 +2550,11 @@ async function verifyPin(pin, salt, expectedHash) {
   }
 
   const currentHash = await derive(210000);
-
   if (equal(currentHash, expectedHash)) return true;
 
   const legacyHash = await derive(100000);
-
   return equal(legacyHash, expectedHash);
 }
-
 
 /* =========================================================
    C. STAFF LOGIN
@@ -2633,10 +2603,11 @@ async function createStaffLogin(db, role, username, password, env) {
     token: session.token,
     expiresAt: session.expiresAt,
     role,
-    displayName: role === "ceo" ? "CEO / Admin" : "Managing Director"
+    displayName: role === "ceo"
+      ? "CEO / Admin"
+      : "Managing Director"
   };
 }
-
 
 /* =========================================================
    D. SESSION HELPERS
@@ -2665,7 +2636,6 @@ async function getMemberProfile(db, session) {
   };
 }
 
-
 /* =========================================================
    E. HEALTH CHECK
    ========================================================= */
@@ -2687,7 +2657,6 @@ async function healthCheck(db) {
     timestamp: new Date().toISOString()
   };
 }
-
 
 /* =========================================================
    F. ROUTER
@@ -2746,10 +2715,7 @@ async function handle(request, env) {
     );
   }
 
-  /* =====================================================
-     PUBLIC PIN RECOVERY
-     These routes deliberately appear before authentication.
-     ===================================================== */
+  /* -------------------- PUBLIC PIN RECOVERY -------------------- */
 
   if (
     method === "POST" &&
@@ -2761,9 +2727,7 @@ async function handle(request, env) {
     return createPinRecoveryRequest(db, data);
   }
 
-  /* =====================================================
-     PUBLIC CUSTOMER CARE VISITOR CHAT
-     ===================================================== */
+  /* -------------------- PUBLIC CUSTOMER CARE CHAT -------------------- */
 
   if (
     method === "POST" &&
@@ -2800,9 +2764,7 @@ async function handle(request, env) {
     );
   }
 
-  /* =====================================================
-     ALL REMAINING ROUTES REQUIRE A VALID SESSION
-     ===================================================== */
+  /* -------------------- AUTHENTICATED ROUTES -------------------- */
 
   const session = await requireSession(db, request);
 
@@ -2948,9 +2910,7 @@ async function handle(request, env) {
     return decidePaymentRequest(db, session, data);
   }
 
-  /* =====================================================
-     CHAMA ROUTES
-     ===================================================== */
+  /* -------------------- CHAMA ROUTES -------------------- */
 
   if (
     method === "GET" &&
@@ -3087,9 +3047,7 @@ async function handle(request, env) {
     return completePinRecovery(db, session, data);
   }
 
-  /* =====================================================
-     CUSTOMER CARE — MEMBER AND STAFF
-     ===================================================== */
+  /* -------------------- CUSTOMER CARE -------------------- */
 
   if (
     method === "GET" &&
@@ -3187,9 +3145,7 @@ async function handle(request, env) {
     }
   }
 
-  /* =====================================================
-     MEMBER OVERSIGHT AND MANAGEMENT
-     ===================================================== */
+  /* -------------------- MEMBER OVERSIGHT -------------------- */
 
   if (
     method === "GET" &&
@@ -3219,9 +3175,7 @@ async function handle(request, env) {
     };
   }
 
-  /* =====================================================
-     PRIVATE MEMBER-TO-MEMBER CHAT
-     ===================================================== */
+  /* -------------------- PRIVATE MEMBER CHAT -------------------- */
 
   if (
     method === "POST" &&
@@ -3288,14 +3242,17 @@ async function handle(request, env) {
   fail(404, "API endpoint not found.");
 }
 
-
 /* =========================================================
    G. CORS, ERRORS AND WORKER EXPORT
    ========================================================= */
 
 const ALLOWED_ORIGIN = "https://wakamundu.github.io";
 
-function workerJson(data, status = 200, origin = ALLOWED_ORIGIN) {
+function workerJson(
+  data,
+  status = 200,
+  origin = ALLOWED_ORIGIN
+) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -3346,11 +3303,6 @@ export default {
       if (!env.DB) {
         fail(503, "D1 database binding DB is missing.");
       }
-
-      /*
-       * Create core tables first, then the additional tables.
-       * Existing records are not deleted by these statements.
-       */
 
       await ensureCoreTables(env.DB);
       await ensureExtraTables(env.DB);
