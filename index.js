@@ -4368,6 +4368,399 @@ async function socialMarkAllNotificationsRead(db, session) {
 /* =========================================================
    END OF PART 3
    ========================================================= */
+
+/* =========================================================
+   WAKAÛNDŪ LIVE — APPROVED BROADCASTER SYSTEM
+   Add above: async function handle(request, env)
+   ========================================================= */
+
+async function ensureWakaunduLiveTables(db) {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS wp_live_broadcaster_applications (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL UNIQUE,
+      reason TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_by TEXT,
+      review_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      reviewed_at TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_live_applications_status
+      ON wp_live_broadcaster_applications(status, created_at)`,
+    `CREATE TABLE IF NOT EXISTS wp_live_shows (
+      id TEXT PRIMARY KEY,
+      host_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'live',
+      provider TEXT NOT NULL DEFAULT 'pending_configuration',
+      playback_url TEXT,
+      started_at TEXT NOT NULL DEFAULT (datetime('now')),
+      ended_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_live_shows_status
+      ON wp_live_shows(status, started_at)`
+  ];
+
+  for (const sql of statements) {
+    await db.prepare(sql).run();
+  }
+}
+
+/* MEMBER IDENTITY */
+
+async function liveMemberId(session) {
+  requireSocialMember(session);
+  return String(await socialMemberId(session));
+}
+
+/* APPLY TO BECOME A BROADCASTER */
+
+async function liveApply(db, session, body) {
+  const memberId = await liveMemberId(session);
+  const reason = String(body.reason || "").trim().slice(0, 1000);
+
+  const existing = await db.prepare(`
+    SELECT id, status
+    FROM wp_live_broadcaster_applications
+    WHERE member_id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (existing && existing.status === "approved") {
+    return {
+      success: true,
+      status: "approved",
+      message: "You are already an approved broadcaster."
+    };
+  }
+
+  if (existing && existing.status === "pending") {
+    return {
+      success: true,
+      status: "pending",
+      message: "Your application is already awaiting review."
+    };
+  }
+
+  const id = crypto.randomUUID();
+
+  await db.prepare(`
+    INSERT INTO wp_live_broadcaster_applications (
+      id, member_id, reason, status, created_at
+    )
+    VALUES (?, ?, ?, 'pending', datetime('now'))
+    ON CONFLICT(member_id) DO UPDATE SET
+      id = excluded.id,
+      reason = excluded.reason,
+      status = 'pending',
+      reviewed_by = NULL,
+      review_note = '',
+      created_at = datetime('now'),
+      reviewed_at = NULL
+  `).bind(id, memberId, reason).run();
+
+  return {
+    success: true,
+    status: "pending",
+    message: "Your application has been submitted for CEO/MD review."
+  };
+}
+
+/* CHECK OWN BROADCASTER STATUS */
+
+async function liveMyStatus(db, session) {
+  const memberId = await liveMemberId(session);
+
+  const application = await db.prepare(`
+    SELECT id, reason, status, review_note, created_at, reviewed_at
+    FROM wp_live_broadcaster_applications
+    WHERE member_id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  const activeShow = await db.prepare(`
+    SELECT id, title, description, status, started_at
+    FROM wp_live_shows
+    WHERE host_id = ? AND status = 'live'
+    ORDER BY started_at DESC
+    LIMIT 1
+  `).bind(memberId).first();
+
+  return {
+    success: true,
+    broadcaster_status: application?.status || "not_applied",
+    application: application || null,
+    active_show: activeShow || null
+  };
+}
+
+/* STAFF — LIST APPLICATIONS */
+
+async function liveStaffApplications(db, session, url) {
+  requireStaff(session);
+
+  const requestedStatus = url.searchParams.get("status");
+  const status = [
+    "pending",
+    "approved",
+    "rejected",
+    "suspended"
+  ].includes(requestedStatus) ? requestedStatus : "pending";
+
+  const result = await db.prepare(`
+    SELECT
+      a.id,
+      a.member_id,
+      a.reason,
+      a.status,
+      a.review_note,
+      a.created_at,
+      a.reviewed_at,
+      m.full_name,
+      m.phone
+    FROM wp_live_broadcaster_applications a
+    LEFT JOIN wp_members m ON m.id = a.member_id
+    WHERE a.status = ?
+    ORDER BY a.created_at ASC
+    LIMIT 200
+  `).bind(status).all();
+
+  return {
+    success: true,
+    applications: result.results || []
+  };
+}
+
+/* STAFF — APPROVE, REJECT OR SUSPEND */
+
+async function liveReviewApplication(
+  db,
+  session,
+  applicationId,
+  body
+) {
+  requireStaff(session);
+
+  const decision = String(body.decision || "").toLowerCase();
+
+  if (!["approve", "reject", "suspend"].includes(decision)) {
+    fail(400, "Decision must be approve, reject or suspend.");
+  }
+
+  const status = decision === "approve"
+    ? "approved"
+    : decision === "reject"
+      ? "rejected"
+      : "suspended";
+
+  const note = String(body.note || "").trim().slice(0, 500);
+
+  const application = await db.prepare(`
+    SELECT id, member_id
+    FROM wp_live_broadcaster_applications
+    WHERE id = ?
+    LIMIT 1
+  `).bind(applicationId).first();
+
+  if (!application) {
+    fail(404, "Broadcaster application not found.");
+  }
+
+  await db.prepare(`
+    UPDATE wp_live_broadcaster_applications
+    SET
+      status = ?,
+      reviewed_by = ?,
+      review_note = ?,
+      reviewed_at = datetime('now')
+    WHERE id = ?
+  `).bind(
+    status,
+    String(session.id || session.user_id || "staff"),
+    note,
+    applicationId
+  ).run();
+
+  if (status !== "approved") {
+    await db.prepare(`
+      UPDATE wp_live_shows
+      SET status = 'ended',
+          ended_at = datetime('now')
+      WHERE host_id = ?
+        AND status = 'live'
+    `).bind(application.member_id).run();
+  }
+
+  await createSocialNotification(
+    db,
+    application.member_id,
+    null,
+    "live_broadcaster_review",
+    applicationId,
+    "Your Wakaûndū Live broadcaster application was " +
+      status + (note ? ": " + note : ".")
+  );
+
+  return {
+    success: true,
+    status,
+    message: "Broadcaster application " + status + "."
+  };
+}
+
+/* START A LIVE SHOW — APPROVED MEMBERS ONLY */
+
+async function liveStartShow(db, session, body) {
+  const memberId = await liveMemberId(session);
+
+  const approval = await db.prepare(`
+    SELECT status
+    FROM wp_live_broadcaster_applications
+    WHERE member_id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!approval || approval.status !== "approved") {
+    fail(
+      403,
+      "Only CEO/MD-approved broadcasters can start a live show."
+    );
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM wp_live_shows
+    WHERE host_id = ? AND status = 'live'
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (existing) {
+    fail(409, "You already have an active live show.");
+  }
+
+  const title = String(body.title || "").trim().slice(0, 120);
+
+  if (!title) {
+    fail(400, "Enter a title for your live show.");
+  }
+
+  const description = String(body.description || "")
+    .trim()
+    .slice(0, 1000);
+
+  const id = crypto.randomUUID();
+
+  await db.prepare(`
+    INSERT INTO wp_live_shows (
+      id,
+      host_id,
+      title,
+      description,
+      status,
+      provider,
+      started_at,
+      created_at
+    )
+    VALUES (
+      ?, ?, ?, ?, 'live',
+      'pending_configuration',
+      datetime('now'),
+      datetime('now')
+    )
+  `).bind(
+    id,
+    memberId,
+    title,
+    description
+  ).run();
+
+  return {
+    success: true,
+    show: {
+      id,
+      host_id: memberId,
+      title,
+      description,
+      status: "live",
+      started_at: new Date().toISOString()
+    },
+    message:
+      "Live show created. Video broadcasting requires streaming provider configuration."
+  };
+}
+
+/* LIST ACTIVE SHOWS */
+
+async function liveListShows(db, session) {
+  await liveMemberId(session);
+
+  const result = await db.prepare(`
+    SELECT
+      s.id,
+      s.host_id,
+      s.title,
+      s.description,
+      s.status,
+      s.playback_url,
+      s.started_at,
+      m.full_name
+    FROM wp_live_shows s
+    LEFT JOIN wp_members m ON m.id = s.host_id
+    WHERE s.status = 'live'
+    ORDER BY s.started_at DESC
+    LIMIT 100
+  `).all();
+
+  return {
+    success: true,
+    shows: result.results || []
+  };
+}
+
+/* END A LIVE SHOW */
+
+async function liveEndShow(db, session, showId) {
+  const memberId = await liveMemberId(session);
+
+  const show = await db.prepare(`
+    SELECT id, host_id
+    FROM wp_live_shows
+    WHERE id = ? AND status = 'live'
+    LIMIT 1
+  `).bind(showId).first();
+
+  if (!show) {
+    fail(404, "Live show not found or already ended.");
+  }
+
+  if (
+    String(show.host_id) !== memberId &&
+    !["ceo", "md"].includes(session.role)
+  ) {
+    fail(
+      403,
+      "Only the broadcaster or authorised staff can end this show."
+    );
+  }
+
+  await db.prepare(`
+    UPDATE wp_live_shows
+    SET status = 'ended',
+        ended_at = datetime('now')
+    WHERE id = ?
+  `).bind(showId).run();
+
+  return {
+    success: true,
+    message: "Live show ended."
+  };
+}
+
+/* END WAKAÛNDŪ LIVE BACKEND FUNCTIONS */
+
 /* =========================================================
    F. ROUTER
    ========================================================= */
@@ -4665,6 +5058,82 @@ const session = await requireSession(db, request);
       clean(data.notification_id, 100)
     );
   }
+
+/* =========================================================
+   WAKAÛNDŪ LIVE — API ROUTES
+   ========================================================= */
+
+/* MEMBER APPLICATION */
+
+if (
+  method === "POST" &&
+  path === "/api/live/broadcaster/apply"
+) {
+  return liveApply(db, session, data);
+}
+
+/* MEMBER APPROVAL STATUS */
+
+if (
+  method === "GET" &&
+  path === "/api/live/broadcaster/status"
+) {
+  return liveMyStatus(db, session);
+}
+
+/* VIEW ACTIVE SHOWS */
+
+if (
+  method === "GET" &&
+  path === "/api/live/shows"
+) {
+  return liveListShows(db, session);
+}
+
+/* START LIVE SHOW */
+
+if (
+  method === "POST" &&
+  path === "/api/live/shows"
+) {
+  return liveStartShow(db, session, data);
+}
+
+/* END LIVE SHOW */
+
+const liveShowMatch = path.match(
+  /^\/api\/live\/shows\/([^/]+)\/end$/
+);
+
+if (liveShowMatch && method === "POST") {
+  return liveEndShow(db, session, liveShowMatch[1]);
+}
+
+/* STAFF — LIST APPLICATIONS */
+
+if (
+  method === "GET" &&
+  path === "/api/staff/live/applications"
+) {
+  return liveStaffApplications(db, session, url);
+}
+
+/* STAFF — REVIEW APPLICATION */
+
+const liveReviewMatch = path.match(
+  /^\/api\/staff\/live\/applications\/([^/]+)\/review$/
+);
+
+if (liveReviewMatch && method === "POST") {
+  return liveReviewApplication(
+    db,
+    session,
+    liveReviewMatch[1],
+    data
+  );
+}
+
+/* END WAKAÛNDŪ LIVE ROUTES */
 
   /* END SOCIAL NETWORK ROUTES */
 
@@ -5172,7 +5641,7 @@ function corsPreflight() {
     status: 204,
     headers: {
       "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers":
         "Content-Type, Authorization, X-Visitor-Token",
       "Access-Control-Max-Age": "86400",
@@ -5208,6 +5677,7 @@ export default {
       await ensureExtraTables(env.DB);
       await ensureSocialTables(env.DB);
       ensureSocialCallTables(env.DB)
+       await ensureWakaunduLiveTables(env.DB);
        
       const result = await handle(request, env);
 
