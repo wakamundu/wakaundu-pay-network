@@ -7,3 +7,7 @@ workers_dev = true
 binding = "DB"
 database_name = "Wakaundu-pay-db"
 database_id = "d82aa687-16f4-4ec7-9f2a-a8288d19885b"
+
+[[r2_buckets]]
+binding = "CHAT_MEDIA"
+bucket_name = "wakaundu-chat-media"
