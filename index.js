@@ -2250,7 +2250,14 @@ async function listPrivateChats(db, session) {
         WHEN c.member_one_id = ? THEN c.member_two_id
         ELSE c.member_one_id
       END AS other_member_id,
-      m.phone AS other_member_phone
+      m.phone AS other_member_phone,
+      (
+        SELECT COUNT(*)
+        FROM wp_chat_messages unread
+        WHERE unread.conversation_id = c.id
+          AND unread.sender_id != ?
+          AND unread.read_at IS NULL
+      ) AS unread_count
     FROM wp_chat_conversations c
     LEFT JOIN wp_members m
       ON m.id = CASE
@@ -2262,6 +2269,7 @@ async function listPrivateChats(db, session) {
     ORDER BY c.updated_at DESC
     LIMIT 100
   `).bind(
+    session.member_id,
     session.member_id,
     session.member_id,
     session.member_id,
@@ -2284,6 +2292,19 @@ async function listPrivateChatMessages(db, session, conversationId) {
     conversationId,
     session.member_id
   );
+
+  // Mark incoming messages as read when this member opens the conversation.
+  await db.prepare(`
+    UPDATE wp_chat_messages
+    SET read_at = ?
+    WHERE conversation_id = ?
+      AND sender_id != ?
+      AND read_at IS NULL
+  `).bind(
+    new Date().toISOString(),
+    conversationId,
+    session.member_id
+  ).run();
 
   const result = await db.prepare(`
     SELECT id, conversation_id, sender_id, message, created_at, read_at
