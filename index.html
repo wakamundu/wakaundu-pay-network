@@ -5612,7 +5612,10 @@ document.addEventListener("click", event => {
     socialShowTab("feed");
   }
 });
-
+/* MAKE SOCIAL BUTTON FUNCTIONS AVAILABLE TO HTML BUTTONS */
+window.socialShowTab = socialShowTab;
+window.socialLoadNotifications = socialLoadNotifications;
+window.socialMarkAllRead = socialMarkAllRead;
 // Restore the authenticated member session once.
 restoreLoginSession();
 
