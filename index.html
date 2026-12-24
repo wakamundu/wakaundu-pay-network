@@ -1434,10 +1434,113 @@ main > .panel[style*="display: block"] {
 <!-- WAKAÛNDŪ PAY — INTEGRATED CUSTOMER CARE -->
 <section id="customer-care" class="panel">
   <h2>☎️ Wakaûndū International Customer Care</h2>
-   <p>Not a member yet? You can request a callback from
-  Customer Care before joining. Secure in-app messaging
-  is available after you sign in.
+   <p>
+  Not a member yet? Ask Wakaûndū Pay Customer Care directly.
+  You do not need to register or sign in to start a visitor chat.
 </p>
+
+<button class="action" id="callSupport" type="button">
+  📞 Call Customer Care
+</button>
+<p class="result" id="supportMessage" aria-live="polite"></p>
+
+<!-- PUBLIC VISITOR CHAT: NO LOGIN REQUIRED -->
+<div id="publicCareArea"
+     style="background:#071b2e;border:1px solid #c69a36;
+            border-radius:10px;padding:12px;margin:12px 0;">
+
+  <h3>💬 Ask Customer Care — No Login Required</h3>
+  <p>
+    Enter your name and question. Save your conversation reference
+    and private access key to return to this chat later.
+  </p>
+
+  <form id="publicCareStartForm">
+    <label for="publicCareName">Your name</label>
+    <input id="publicCareName" required maxlength="100"
+           autocomplete="name" placeholder="Your full name">
+
+    <label for="publicCarePhone">Phone number (optional)</label>
+    <input id="publicCarePhone" type="tel" maxlength="25"
+           placeholder="+254712345678">
+
+    <label for="publicCareSubject">Subject</label>
+    <input id="publicCareSubject" maxlength="150"
+           value="Pre-membership enquiry">
+
+    <label for="publicCareFirstMessage">Your question</label>
+    <textarea id="publicCareFirstMessage" required maxlength="4000"
+              placeholder="How can Customer Care help you?"></textarea>
+
+    <button class="action" type="submit" id="publicCareStartButton">
+      Start Secure Chat
+    </button>
+  </form>
+
+  <p id="publicCareStartStatus" class="result"
+     aria-live="polite"></p>
+
+  <div id="publicCareCredentials"
+       style="display:none;background:#123f69;padding:10px;
+              border-radius:8px;overflow-wrap:anywhere;">
+
+    <strong>Save these details. The access key is shown only once.</strong>
+
+    <p>Conversation reference:
+      <strong id="publicCareReference"></strong>
+    </p>
+
+    <p>Private access key:
+      <strong id="publicCareToken"></strong>
+    </p>
+
+    <button type="button" class="action" id="publicCareCopyDetails">
+      Copy Chat Access Details
+    </button>
+  </div>
+
+  <hr>
+
+  <h3>Return to an Existing Visitor Chat</h3>
+
+  <form id="publicCareResumeForm">
+    <label for="publicCareResumeId">Conversation reference</label>
+    <input id="publicCareResumeId" required placeholder="PUB-...">
+
+    <label for="publicCareResumeToken">Private access key</label>
+    <input id="publicCareResumeToken" required
+           minlength="64" maxlength="64"
+           autocomplete="off"
+           placeholder="Your 64-character access key">
+
+    <button class="action" type="submit">Open My Chat</button>
+  </form>
+
+  <p id="publicCareResumeStatus" class="result"
+     aria-live="polite"></p>
+
+  <div id="publicCareThread" style="display:none;">
+    <h3>Your Customer Care Conversation</h3>
+
+    <div id="publicCareMessages"
+         role="log" aria-live="polite"
+         style="height:230px;overflow-y:auto;background:#fff;
+                color:#071b2e;border-radius:9px;padding:10px;
+                margin:10px 0;">
+    </div>
+
+    <form id="publicCareReplyForm">
+      <label for="publicCareReply">Your message</label>
+      <textarea id="publicCareReply" required maxlength="4000"
+                placeholder="Write your reply..."></textarea>
+
+      <button class="action" type="submit"
+              id="publicCareReplyButton">
+        Send Reply
+      </button>
+    </form>
+  </div>
+</div>
 
   <button class="action" id="callSupport" type="button">
     📞 Call Customer Care
@@ -1546,11 +1649,77 @@ main > .panel[style*="display: block"] {
 
 <!-- MEMBER CHAT SECTION -->
 <section id="member-chat" class="panel">
-  <!-- Paste the complete chat form and messages here -->
+
+  <h2>🔒 Member Private Chat</h2>
+
+  <p>
+    Chat privately with another active Wakaûndū Pay member.
+    Enter the phone number registered to their account.
+  </p>
+
+  <form id="memberChatStartForm">
+
+    <label for="memberChatPhone">
+      Other member's registered phone number
+    </label>
+
+    <input id="memberChatPhone"
+           type="tel"
+           required
+           placeholder="+254712345678">
+
+    <button class="action" type="submit">
+      Start / Open Private Chat
+    </button>
+
+  </form>
+
+  <p id="memberChatStatus"
+     class="result"
+     aria-live="polite"></p>
+
+  <h3>Your Conversations</h3>
+
+  <div id="memberChatConversationList">
+    Your conversations will appear here.
+  </div>
+
+  <div id="memberChatThread" style="display:none;">
+
+    <h3 id="memberChatThreadTitle">Private Chat</h3>
+
+    <div id="memberChatMessages"
+         role="log"
+         aria-live="polite"
+         style="height:260px;overflow-y:auto;
+                background:#fff;color:#071b2e;
+                border-radius:9px;padding:10px;
+                margin:10px 0;">
+    </div>
+
+    <form id="memberChatMessageForm">
+
+      <label for="memberChatMessage">Your message</label>
+
+      <textarea id="memberChatMessage"
+                required
+                maxlength="4000"
+                placeholder="Write a private message..."></textarea>
+
+      <button class="action"
+              type="submit"
+              id="memberChatSendButton">
+        Send Message
+      </button>
+
+    </form>
+
+  </div>
 
   <button type="button" class="back" data-home>
     ← Back to Dashboard
   </button>
+
 </section>
 <footer>
   <strong>Wakaûndū Pay Network Africa</strong><br>
@@ -3929,16 +4098,29 @@ async function careLoadConversations() {
 async function loadCustomerCare() {
   const access = careElement("careAccessMessage");
   const area = careElement("careChatArea");
+  const guestArea = careElement("publicCareArea");
 
   if (!access || !area) return;
 
   const token = sessionStorage.getItem("wakaunduApiToken");
-  const isMember = currentRole === "member" && currentCustomer;
-  const isStaff = currentRole === "ceo" || currentRole === "md";
+
+  const isMember =
+    currentRole === "member" && currentCustomer;
+
+  const isStaff =
+    currentRole === "ceo" || currentRole === "md";
+
+  if (guestArea) {
+    guestArea.style.display =
+      (!token || (!isMember && !isStaff))
+        ? "block"
+        : "none";
+  }
 
   if (!token || (!isMember && !isStaff)) {
     access.textContent =
-      "Please sign in with your Member, CEO or Managing Director account to use secure messaging.";
+      "Visitor chat is available above. Sign in to use member or staff support tools.";
+
     area.style.display = "none";
     return;
   }
@@ -3959,17 +4141,21 @@ async function loadCustomerCare() {
     isMember ? "inline-block" : "none";
 
   careElement("careChatHeading").textContent =
-    isStaff ? "Staff Customer Care Inbox" : "Member Support Chat";
+    isStaff
+      ? "Staff Customer Care Inbox"
+      : "Member Support Chat";
 
   try {
     await careLoadConversations();
 
     if (isMember && !activeCareConversationId) {
       careElement("careThreadArea").style.display = "none";
+
       careShowMessage(
         "Choose an existing conversation or start a new one."
       );
     }
+
   } catch (error) {
     access.textContent =
       "Customer Care could not connect: " + error.message;
@@ -4408,7 +4594,291 @@ async function restoreLoginSession() {
     }
   }
 }
+/* =====================================================
+   PUBLIC VISITOR CUSTOMER CARE CHAT
+   NO MEMBER LOGIN REQUIRED
+   ===================================================== */
 
+let publicCareId = "";
+let publicCareToken = "";
+let publicCareCopyText = "";
+
+function publicCareStatus(id, message) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = message;
+}
+
+function publicCareRenderMessages(items) {
+  const box = document.getElementById("publicCareMessages");
+  if (!box) return;
+
+  box.replaceChildren();
+
+  (items || []).forEach(message => {
+    const card = document.createElement("div");
+    const sender = document.createElement("strong");
+    const body = document.createElement("p");
+    const date = document.createElement("small");
+
+    sender.textContent =
+      message.sender_role === "visitor"
+        ? "You"
+        : "Customer Care";
+
+    body.textContent = message.message || "";
+    body.style.whiteSpace = "pre-wrap";
+
+    date.textContent = message.created_at
+      ? new Date(message.created_at).toLocaleString()
+      : "";
+
+    card.style.cssText =
+      "padding:8px;margin:7px 0;border-radius:8px;" +
+      "background:#eaf0f5;overflow-wrap:anywhere;";
+
+    card.append(sender, body, date);
+    box.appendChild(card);
+  });
+
+  if (!items || !items.length) {
+    box.textContent = "No messages yet.";
+  }
+
+  box.scrollTop = box.scrollHeight;
+}
+
+/* PUBLIC CHAT REQUEST — USES VISITOR TOKEN, NOT MEMBER TOKEN */
+
+async function publicCareRequest(path, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+
+  if (publicCareToken) {
+    headers["X-Visitor-Token"] = publicCareToken;
+  }
+
+  const response = await fetch(API_BASE + path, {
+    ...options,
+    headers
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.success === false) {
+    throw new Error(
+      data.message || data.error || "Customer Care request failed."
+    );
+  }
+
+  return data;
+}
+
+/* LOAD VISITOR CONVERSATION */
+
+async function publicCareLoad() {
+  if (!publicCareId || !publicCareToken) {
+    throw new Error(
+      "Enter your conversation reference and private access key."
+    );
+  }
+
+  const data = await publicCareRequest(
+    "/api/public/customer-care/conversations/" +
+    encodeURIComponent(publicCareId) +
+    "/messages"
+  );
+
+  const messages = Array.isArray(data)
+    ? data
+    : (data.messages || []);
+
+  publicCareRenderMessages(messages);
+
+  document.getElementById("publicCareThread").style.display = "block";
+}
+
+/* START A NEW VISITOR CONVERSATION */
+
+document.getElementById("publicCareStartForm")
+  ?.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    const button =
+      document.getElementById("publicCareStartButton");
+
+    button.disabled = true;
+
+    publicCareStatus(
+      "publicCareStartStatus",
+      "Sending your question securely..."
+    );
+
+    try {
+      const data = await publicCareRequest(
+        "/api/public/customer-care/conversations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("publicCareName").value.trim(),
+            phone: document.getElementById("publicCarePhone").value.trim(),
+            subject: document.getElementById("publicCareSubject").value.trim(),
+            message: document.getElementById("publicCareFirstMessage").value.trim()
+          })
+        }
+      );
+
+      publicCareId = data.conversationId;
+      publicCareToken = data.visitorToken;
+
+      if (!publicCareId || !publicCareToken) {
+        throw new Error(
+          "The server did not return the visitor chat access details."
+        );
+      }
+
+      publicCareCopyText =
+        "Wakaûndū Pay Customer Care\n" +
+        "Reference: " + publicCareId + "\n" +
+        "Access key: " + publicCareToken;
+
+      document.getElementById("publicCareReference").textContent =
+        publicCareId;
+
+      document.getElementById("publicCareToken").textContent =
+        publicCareToken;
+
+      document.getElementById("publicCareCredentials").style.display =
+        "block";
+
+      document.getElementById("publicCareResumeId").value =
+        publicCareId;
+
+      document.getElementById("publicCareResumeToken").value =
+        publicCareToken;
+
+      document.getElementById("publicCareFirstMessage").value = "";
+
+      await publicCareLoad();
+
+      publicCareStatus(
+        "publicCareStartStatus",
+        "Your chat is open. Save your reference and access key before leaving this page."
+      );
+
+    } catch (error) {
+      publicCareStatus(
+        "publicCareStartStatus",
+        error.message
+      );
+    } finally {
+      button.disabled = false;
+    }
+});
+
+/* RETURN TO AN EXISTING VISITOR CONVERSATION */
+
+document.getElementById("publicCareResumeForm")
+  ?.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    publicCareId =
+      document.getElementById("publicCareResumeId").value.trim();
+
+    publicCareToken =
+      document.getElementById("publicCareResumeToken").value.trim();
+
+    publicCareStatus(
+      "publicCareResumeStatus",
+      "Opening your secure conversation..."
+    );
+
+    try {
+      await publicCareLoad();
+
+      publicCareStatus(
+        "publicCareResumeStatus",
+        "Your conversation is open."
+      );
+
+    } catch (error) {
+      publicCareStatus(
+        "publicCareResumeStatus",
+        error.message
+      );
+    }
+});
+
+/* SEND VISITOR REPLY */
+
+document.getElementById("publicCareReplyForm")
+  ?.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    const input = document.getElementById("publicCareReply");
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    const button =
+      document.getElementById("publicCareReplyButton");
+
+    button.disabled = true;
+
+    try {
+      await publicCareRequest(
+        "/api/public/customer-care/conversations/" +
+        encodeURIComponent(publicCareId) +
+        "/messages",
+        {
+          method: "POST",
+          body: JSON.stringify({ message })
+        }
+      );
+
+      input.value = "";
+
+      await publicCareLoad();
+
+      publicCareStatus(
+        "publicCareResumeStatus",
+        "Reply sent."
+      );
+
+    } catch (error) {
+      publicCareStatus(
+        "publicCareResumeStatus",
+        error.message
+      );
+    } finally {
+      button.disabled = false;
+    }
+});
+
+/* COPY VISITOR CHAT ACCESS DETAILS */
+
+document.getElementById("publicCareCopyDetails")
+  ?.addEventListener("click", async () => {
+
+    try {
+      await navigator.clipboard.writeText(publicCareCopyText);
+
+      publicCareStatus(
+        "publicCareStartStatus",
+        "Chat access details copied."
+      );
+
+    } catch (error) {
+      publicCareStatus(
+        "publicCareStartStatus",
+        "Copy was blocked by this browser. Please copy the reference and access key manually."
+      );
+    }
+});
 /* =====================================
    WAKAUNDU PAY - MEMBER PRIVATE CHAT
 ===================================== */
