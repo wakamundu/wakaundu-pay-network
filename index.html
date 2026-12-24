@@ -4879,26 +4879,49 @@ document.getElementById("publicCareCopyDetails")
       );
     }
 });
+
 /* =====================================
    WAKAUNDU PAY - MEMBER PRIVATE CHAT
+   AUTO REFRESH + UNREAD COUNTS
 ===================================== */
 
 let activeMemberChatId = null;
+let memberChatRefreshTimer = null;
+let memberChatLoading = false;
 
 const chatEl = (id) => document.getElementById(id);
 
 function chatShowStatus(message, isError = false) {
   const status = chatEl("memberChatStatus");
   if (!status) return;
+
   status.textContent = message;
   status.style.color = isError ? "#d9534f" : "#16834a";
 }
 
-async function loadMemberChatConversations() {
+function stopMemberChatRefresh() {
+  if (memberChatRefreshTimer) {
+    clearInterval(memberChatRefreshTimer);
+    memberChatRefreshTimer = null;
+  }
+}
+
+function startMemberChatRefresh() {
+  stopMemberChatRefresh();
+
+  memberChatRefreshTimer = setInterval(async () => {
+    if (document.hidden || !activeMemberChatId) return;
+
+    await loadMemberChatMessages();
+    await loadMemberChatConversations(true);
+  }, 5000);
+}
+
+async function loadMemberChatConversations(silent = false) {
   const list = chatEl("memberChatConversationList");
   if (!list) return;
 
-  list.textContent = "Loading conversations...";
+  if (!silent) list.textContent = "Loading conversations...";
 
   try {
     const result = await apiRequest("/api/chat/conversations");
@@ -4912,7 +4935,8 @@ async function loadMemberChatConversations() {
     list.replaceChildren();
 
     if (!conversations.length) {
-      list.textContent = "No conversations yet. Enter a registered member's phone number above to start.";
+      list.textContent =
+        "No conversations yet. Enter a registered member's phone number above to start.";
       return;
     }
 
@@ -4922,20 +4946,50 @@ async function loadMemberChatConversations() {
 
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent =
+
+      button.style.display = "flex";
+      button.style.justifyContent = "space-between";
+      button.style.alignItems = "center";
+      button.style.width = "100%";
+      button.style.padding = "12px";
+      button.style.marginBottom = "8px";
+
+      const phone = document.createElement("span");
+      phone.textContent =
         conversation.other_member_phone ||
         conversation.phone ||
         conversation.member_phone ||
-        "Open conversation";
+        "Member";
+
+      button.appendChild(phone);
+
+      const unread = Number(conversation.unread_count || 0);
+
+      if (unread > 0) {
+        const badge = document.createElement("strong");
+        badge.textContent = String(unread);
+        badge.style.background = "#c69a36";
+        badge.style.color = "#071b2e";
+        badge.style.borderRadius = "20px";
+        badge.style.padding = "3px 9px";
+        badge.style.marginLeft = "10px";
+        button.appendChild(badge);
+      }
 
       button.addEventListener("click", () => {
-        openMemberChatConversation(id, button.textContent);
+        openMemberChatConversation(
+          id,
+          phone.textContent
+        );
       });
 
       list.appendChild(button);
     });
   } catch (error) {
-    list.textContent = error.message || "Unable to load conversations.";
+    if (!silent) {
+      list.textContent =
+        error.message || "Unable to load conversations.";
+    }
   }
 }
 
@@ -4951,13 +5005,18 @@ async function openMemberChatConversation(id, title) {
   if (messages) messages.textContent = "Loading messages...";
 
   await loadMemberChatMessages();
+  await loadMemberChatConversations(true);
+
+  startMemberChatRefresh();
 }
 
 async function loadMemberChatMessages() {
-  if (!activeMemberChatId) return;
+  if (!activeMemberChatId || memberChatLoading) return;
 
   const messagesBox = chatEl("memberChatMessages");
   if (!messagesBox) return;
+
+  memberChatLoading = true;
 
   try {
     const result = await apiRequest(
@@ -4976,6 +5035,11 @@ async function loadMemberChatMessages() {
       const item = document.createElement("div");
       item.className = "member-chat-message";
 
+      item.style.padding = "10px";
+      item.style.margin = "7px 0";
+      item.style.borderRadius = "10px";
+      item.style.background = "#eef3f7";
+
       const sender = document.createElement("strong");
       sender.textContent = "Member: ";
 
@@ -4983,21 +5047,39 @@ async function loadMemberChatMessages() {
       content.textContent = message.message || "";
 
       const time = document.createElement("small");
-      time.textContent = message.created_at
-        ? " " + message.created_at
-        : "";
+      time.style.display = "block";
+      time.style.marginTop = "5px";
+      time.style.color = "#666";
+
+      let timestamp = "";
+      if (message.created_at) {
+        const date = new Date(message.created_at);
+        timestamp = isNaN(date.getTime())
+          ? message.created_at
+          : date.toLocaleString();
+      }
+
+      time.textContent = timestamp;
+
+      if (message.read_at) {
+        time.textContent += " • Read";
+      }
 
       item.append(sender, content, time);
       messagesBox.appendChild(item);
     });
 
     if (!result.messages || !result.messages.length) {
-      messagesBox.textContent = "No messages yet. Send the first message.";
+      messagesBox.textContent =
+        "No messages yet. Send the first message.";
     }
 
     messagesBox.scrollTop = messagesBox.scrollHeight;
   } catch (error) {
-    messagesBox.textContent = error.message || "Unable to load messages.";
+    messagesBox.textContent =
+      error.message || "Unable to load messages.";
+  } finally {
+    memberChatLoading = false;
   }
 }
 
@@ -5007,8 +5089,12 @@ chatEl("memberChatStartForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const phone = chatEl("memberChatPhone")?.value.trim();
+
   if (!phone) {
-    chatShowStatus("Enter the registered member's phone number.", true);
+    chatShowStatus(
+      "Enter the registered member's phone number.",
+      true
+    );
     return;
   }
 
@@ -5021,27 +5107,35 @@ chatEl("memberChatStartForm")?.addEventListener("submit", async (event) => {
     });
 
     if (!result || result.success === false) {
-      throw new Error(result?.message || "Could not start conversation.");
+      throw new Error(
+        result?.message || "Could not start conversation."
+      );
     }
 
-    const conversation =
-      result.conversation || result;
+    const conversation = result.conversation || result;
 
-const id =
-  conversation.id ||
-  conversation.conversation_id ||
-  conversation.conversationId ||
-  result.conversationId;
-     
+    const id =
+      conversation.id ||
+      conversation.conversation_id ||
+      conversation.conversationId ||
+      result.conversationId;
+
     if (!id) {
-      throw new Error("The server did not return a conversation ID.");
+      throw new Error(
+        "The server did not return a conversation ID."
+      );
     }
 
     chatShowStatus("Conversation opened.");
+
     await loadMemberChatConversations();
+
     await openMemberChatConversation(id, phone);
   } catch (error) {
-    chatShowStatus(error.message || "Unable to start conversation.", true);
+    chatShowStatus(
+      error.message || "Unable to start conversation.",
+      true
+    );
   }
 });
 
@@ -5075,14 +5169,22 @@ chatEl("memberChatMessageForm")?.addEventListener("submit", async (event) => {
     );
 
     if (!result || result.success === false) {
-      throw new Error(result?.message || "Message could not be sent.");
+      throw new Error(
+        result?.message || "Message could not be sent."
+      );
     }
 
     input.value = "";
+
     chatShowStatus("Message sent.");
+
     await loadMemberChatMessages();
+    await loadMemberChatConversations(true);
   } catch (error) {
-    chatShowStatus(error.message || "Message sending failed.", true);
+    chatShowStatus(
+      error.message || "Message sending failed.",
+      true
+    );
   } finally {
     if (sendButton) sendButton.disabled = false;
   }
@@ -5091,10 +5193,14 @@ chatEl("memberChatMessageForm")?.addEventListener("submit", async (event) => {
 /* OPEN CHAT FROM DASHBOARD */
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest('[data-open="member-chat"]');
+  const button = event.target.closest(
+    '[data-open="member-chat"]'
+  );
+
   if (!button) return;
 
   activeMemberChatId = null;
+  stopMemberChatRefresh();
 
   const thread = chatEl("memberChatThread");
   if (thread) thread.style.display = "none";
