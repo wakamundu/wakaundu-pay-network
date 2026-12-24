@@ -1,0 +1,9 @@
+name = "wakaundu-pay-api"
+main = "index.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "Wakaundu-pay-db"
+database_id = "d82aa687-16f4-4ec7-9f2a-a8288d19885b"
