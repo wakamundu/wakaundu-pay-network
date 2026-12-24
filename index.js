@@ -2107,19 +2107,63 @@ async function requireActiveChatMember(db, memberId) {
 async function createOrFindPrivateChat(db, session, data) {
   requireMember(session);
 
-  const otherMemberId = clean(
+  let otherMemberId = clean(
     data.memberId || data.member_id,
     100
   );
 
-  if (!otherMemberId || otherMemberId === session.member_id) {
-    fail(400, "Select another member to start a private chat.");
+  const requestedPhone = data.phone
+    ? normalizePhone(data.phone)
+    : "";
+
+  /*
+   * Resolve a registered member using their phone number.
+   * The database supplies the actual member ID.
+   */
+
+  if (!otherMemberId && requestedPhone) {
+    const found = await db.prepare(`
+      SELECT id
+      FROM wp_members
+      WHERE phone = ?
+      LIMIT 1
+    `).bind(requestedPhone).first();
+
+    if (!found) {
+      fail(
+        404,
+        "No registered member was found with that phone number."
+      );
+    }
+
+    otherMemberId = found.id;
   }
 
-  await requireActiveChatMember(db, session.member_id);
-  const otherMember = await requireActiveChatMember(db, otherMemberId);
+  if (
+    !otherMemberId ||
+    otherMemberId === session.member_id
+  ) {
+    fail(
+      400,
+      "Enter another active member's registered phone number."
+    );
+  }
 
-  const pair = [session.member_id, otherMemberId].sort();
+  await requireActiveChatMember(
+    db,
+    session.member_id
+  );
+
+  const otherMember = await requireActiveChatMember(
+    db,
+    otherMemberId
+  );
+
+  const pair = [
+    session.member_id,
+    otherMemberId
+  ].sort();
+
   const firstId = pair[0];
   const secondId = pair[1];
 
@@ -2139,7 +2183,13 @@ async function createOrFindPrivateChat(db, session, data) {
       INSERT OR IGNORE INTO wp_chat_conversations
         (id, member_one_id, member_two_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?)
-    `).bind(id, firstId, secondId, now, now).run();
+    `).bind(
+      id,
+      firstId,
+      secondId,
+      now,
+      now
+    ).run();
 
     conversation = await db.prepare(`
       SELECT *
@@ -2152,7 +2202,9 @@ async function createOrFindPrivateChat(db, session, data) {
 
   return {
     success: true,
+
     conversationId: conversation.id,
+
     member: {
       id: otherMember.id,
       displayName: "Member",
@@ -2160,7 +2212,6 @@ async function createOrFindPrivateChat(db, session, data) {
     }
   };
 }
-
 /* -------------------- PRIVATE CHAT OWNERSHIP -------------------- */
 
 async function getPrivateChatForMember(db, conversationId, memberId) {
