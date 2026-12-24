@@ -5027,10 +5027,12 @@ chatEl("memberChatStartForm")?.addEventListener("submit", async (event) => {
     const conversation =
       result.conversation || result;
 
-    const id =
-      conversation.id ||
-      conversation.conversation_id;
-
+const id =
+  conversation.id ||
+  conversation.conversation_id ||
+  conversation.conversationId ||
+  result.conversationId;
+     
     if (!id) {
       throw new Error("The server did not return a conversation ID.");
     }
