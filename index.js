@@ -2381,6 +2381,258 @@ async function markPrivateChatRead(db, session, conversationId) {
    ========================================================= */
 
 /* =========================================================
+   WAKAÛNDŪ PAY — ONE-STOP SOCIAL SYSTEM
+   SECTION 1: DATABASE TABLES AND SECURITY HELPERS
+   ========================================================= */
+
+async function ensureSocialTables(db) {
+  const statements = [
+
+    `CREATE TABLE IF NOT EXISTS wp_social_groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      owner_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_group_members (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member',
+      joined_at TEXT NOT NULL,
+      UNIQUE(group_id, member_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_group_messages (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      message TEXT DEFAULT '',
+      media_id TEXT,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_posts (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      media_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_comments (
+      id TEXT PRIMARY KEY,
+      post_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      comment TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_reactions (
+      id TEXT PRIMARY KEY,
+      post_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      reaction TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(post_id, member_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_media (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      object_key TEXT NOT NULL UNIQUE,
+      content_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      media_type TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_call_signals (
+      id TEXT PRIMARY KEY,
+      call_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      receiver_id TEXT NOT NULL,
+      signal_type TEXT NOT NULL,
+      signal_data TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      read_at TEXT
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_notifications (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      actor_id TEXT,
+      notification_type TEXT NOT NULL,
+      reference_id TEXT,
+      message TEXT NOT NULL,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_group_members_member
+      ON wp_social_group_members(member_id)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_group_messages_group
+      ON wp_social_group_messages(group_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_posts_created
+      ON wp_social_posts(created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_comments_post
+      ON wp_social_comments(post_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_notifications_member
+      ON wp_social_notifications(member_id, is_read, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_calls_receiver
+      ON wp_social_call_signals(receiver_id, read_at, created_at)`
+
+  ];
+
+  for (const sql of statements) {
+    await db.prepare(sql).run();
+  }
+}
+
+/* -------------------- SOCIAL SECURITY -------------------- */
+
+function requireSocialMember(session) {
+  if (!session || session.role !== "member" || !session.member_id) {
+    fail(403, "This feature is available to registered members only.");
+  }
+}
+
+async function requireSocialGroupMember(db, groupId, memberId) {
+  const membership = await db.prepare(`
+    SELECT group_id, member_id, role
+    FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id = ?
+    LIMIT 1
+  `).bind(groupId, memberId).first();
+
+  if (!membership) {
+    fail(403, "You are not a member of this group.");
+  }
+
+  return membership;
+}
+
+async function requireSocialGroupAdmin(db, groupId, memberId) {
+  const membership = await requireSocialGroupMember(
+    db, groupId, memberId
+  );
+
+  if (!["owner", "admin"].includes(membership.role)) {
+    fail(403, "Only the group owner or an administrator can do this.");
+  }
+
+  return membership;
+}
+
+async function requireSocialPost(db, postId) {
+  const post = await db.prepare(`
+    SELECT id, member_id, content, media_id, created_at
+    FROM wp_social_posts
+    WHERE id = ?
+    LIMIT 1
+  `).bind(postId).first();
+
+  if (!post) fail(404, "Social post not found.");
+  return post;
+}
+
+/* -------------------- SOCIAL NOTIFICATIONS -------------------- */
+
+async function createSocialNotification(
+  db,
+  memberId,
+  actorId,
+  type,
+  referenceId,
+  message
+) {
+  if (!memberId || memberId === actorId) return;
+
+  await db.prepare(`
+    INSERT INTO wp_social_notifications (
+      id, member_id, actor_id, notification_type,
+      reference_id, message, is_read, created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+  `).bind(
+    crypto.randomUUID(),
+    memberId,
+    actorId || null,
+    clean(type, 50),
+    referenceId || null,
+    clean(message, 300),
+    new Date().toISOString()
+  ).run();
+}
+
+/* -------------------- MEDIA ACCESS SECURITY -------------------- */
+
+function validateSocialMediaType(contentType) {
+  const allowed = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "video/mp4",
+    "video/webm",
+    "audio/webm",
+    "audio/ogg",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/wav"
+  ];
+
+  const type = String(contentType || "")
+    .toLowerCase()
+    .split(";")[0]
+    .trim();
+
+  if (!allowed.includes(type)) {
+    fail(415, "This media format is not supported.");
+  }
+
+  return type;
+}
+
+function socialMediaCategory(contentType) {
+  if (contentType.startsWith("image/")) return "image";
+  if (contentType.startsWith("video/")) return "video";
+  if (contentType.startsWith("audio/")) return "audio";
+  fail(415, "Unsupported media category.");
+}
+
+/* -------------------- MEMBER PROFILE CHECK -------------------- */
+
+async function requireExistingSocialMember(db, memberId) {
+  const member = await db.prepare(`
+    SELECT id, full_name, phone, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!member || String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(404, "Active member account not found.");
+  }
+
+  return member;
+}
+
+/* =========================================================
+   END SECTION 1
+   ========================================================= */
+
+/* =========================================================
    WAKAÛNDŪ PAY NETWORK
    PART 4 OF 4
    CORE DATABASE TABLES, ROUTER, HEALTH CHECK,
