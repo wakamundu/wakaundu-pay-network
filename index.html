@@ -870,6 +870,9 @@ main > .panel[style*="display: block"] {
 <button type="button" data-open="member-chat">
   💬<span>MEMBER CHAT</span>
 </button>
+     <button type="button" data-open="member-social">
+  🌐<span>WAKAÛNDŪ SOCIAL</span>
+</button>
   </div>
 
   <p id="message" aria-live="polite"></p>
@@ -1721,6 +1724,67 @@ main > .panel[style*="display: block"] {
   </button>
 
 </section>
+   
+<!-- WAKAÛNDŪ SOCIAL NETWORK -->
+<section id="member-social" class="panel">
+  <h2>🌐 WAKAÛNDŪ SOCIAL</h2>
+  <p>Connect, share and communicate with Wakaûndū Pay members.</p>
+
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0">
+    <button type="button" class="action" onclick="socialShowTab('feed')">📰 Social Feed</button>
+    <button type="button" class="action" onclick="socialShowTab('groups')">👥 Group Chat</button>
+    <button type="button" class="action" onclick="socialShowTab('media')">📷 Media</button>
+    <button type="button" class="action" onclick="socialLoadNotifications()">🔔 Notifications</button>
+  </div>
+
+  <div id="socialStatus" class="result" aria-live="polite"></div>
+
+  <div id="socialFeedTab">
+    <h3>📰 Member Feed</h3>
+    <form id="socialPostForm">
+      <textarea id="socialPostText" maxlength="4000" placeholder="What's happening in your network?" required></textarea>
+      <button class="action" type="submit">Publish Post</button>
+    </form>
+    <div id="socialFeedList">Loading feed...</div>
+  </div>
+
+  <div id="socialGroupsTab" style="display:none">
+    <h3>👥 Your Groups</h3>
+    <form id="socialCreateGroupForm">
+      <input id="socialGroupName" maxlength="80" placeholder="New group name" required>
+      <textarea id="socialGroupDescription" maxlength="500" placeholder="Group description"></textarea>
+      <button class="action" type="submit">Create Group</button>
+    </form>
+    <div id="socialGroupList">Loading groups...</div>
+    <div id="socialGroupChat" style="display:none">
+      <h3 id="socialActiveGroupName">Group conversation</h3>
+      <div id="socialGroupMessages" role="log" style="height:260px;overflow-y:auto;background:#fff;color:#071b2e;padding:10px;border-radius:8px"></div>
+      <form id="socialGroupMessageForm">
+        <textarea id="socialGroupMessage" maxlength="4000" placeholder="Write a group message..." required></textarea>
+        <button class="action" type="submit">Send to Group</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="socialMediaTab" style="display:none">
+    <h3>📷 Share Media</h3>
+    <p>Upload a photo, video or voice recording to the secure media service.</p>
+    <input id="socialMediaFile" type="file" accept="image/*,video/*,audio/*">
+    <button type="button" class="action" id="socialUploadButton">Upload Media</button>
+    <p id="socialMediaStatus" class="result" aria-live="polite"></p>
+    <p id="socialUploadedMedia"></p>
+  </div>
+
+  <div id="socialNotificationsTab" style="display:none">
+    <h3>🔔 Notifications</h3>
+    <button type="button" class="action" onclick="socialMarkAllRead()">Mark All Read</button>
+    <div id="socialNotificationList">Loading notifications...</div>
+  </div>
+
+  <button type="button" class="back" data-home>← Back to Dashboard</button>
+</section>
+<!-- END WAKAÛNDŪ SOCIAL -->
+
 <footer>
   <strong>Wakaûndū Pay Network Africa</strong><br>
   Wakaûndū International<br>
@@ -2638,7 +2702,7 @@ const publicPanels = [
     "financial-growth", "airtime", "bills", "goods",
     "withdraw", "chama", "personal", "deposits",
     "account-balances", "global-transfer",
-    "international-banking", "history", "customer-care","member-chat",
+    "international-banking", "history", "customer-care","member-chat","member-social",
   ];
 
   if (!currentRole && !publicPanels.includes(id)) {
@@ -5206,6 +5270,347 @@ document.addEventListener("click", (event) => {
   if (thread) thread.style.display = "none";
 
   loadMemberChatConversations();
+});
+
+/* =========================================================
+   WAKAÛNDŪ SOCIAL — FRONTEND API CONNECTION
+   Uses the existing authenticated apiRequest() function.
+   ========================================================= */
+
+let socialActiveGroupId = null;
+let socialActiveGroupName = "";
+
+function socialStatus(message, error = false) {
+  const el = document.getElementById("socialStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.style.color = error ? "#b42318" : "#087443";
+}
+
+function socialEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+function socialShowTab(tab) {
+  const tabs = {
+    feed: "socialFeedTab",
+    groups: "socialGroupsTab",
+    media: "socialMediaTab",
+    notifications: "socialNotificationsTab"
+  };
+
+  Object.values(tabs).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+
+  const selected = document.getElementById(tabs[tab]);
+  if (selected) selected.style.display = "block";
+
+  if (tab === "feed") socialLoadFeed();
+  if (tab === "groups") socialLoadGroups();
+  if (tab === "notifications") socialLoadNotifications();
+}
+
+async function socialLoadFeed() {
+  const box = document.getElementById("socialFeedList");
+  if (!box) return;
+
+  box.textContent = "Loading posts...";
+
+  try {
+    const data = await apiRequest("/api/social/feed");
+    const posts = data.posts || data.feed || [];
+
+    if (!posts.length) {
+      box.textContent = "No posts yet. Be the first to share something.";
+      return;
+    }
+
+    box.innerHTML = posts.map(post => `
+      <article style="border:1px solid #c69a36;border-radius:9px;padding:12px;margin:10px 0;background:#fff;color:#071b2e">
+        <strong>${socialEscape(post.full_name || post.member_name || "Wakaûndū Member")}</strong>
+        <p style="white-space:pre-wrap">${socialEscape(post.content || "")}</p>
+        <small>${socialEscape(post.created_at || "")}</small>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="action" data-social-react="${socialEscape(post.id)}">👍 Like</button>
+          <button type="button" class="action" data-social-comment="${socialEscape(post.id)}">💬 Comment</button>
+        </div>
+        <div id="social-comments-${socialEscape(post.id)}"></div>
+      </article>
+    `).join("");
+  } catch (error) {
+    box.textContent = error.message || "Could not load the social feed.";
+  }
+}
+
+document.getElementById("socialPostForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const input = document.getElementById("socialPostText");
+  const content = input.value.trim();
+  if (!content) return;
+
+  try {
+    await apiRequest("/api/social/posts", {
+      method: "POST",
+      body: JSON.stringify({ content })
+    });
+
+    input.value = "";
+    socialStatus("Your post has been published.");
+    await socialLoadFeed();
+  } catch (error) {
+    socialStatus(error.message || "Post failed.", true);
+  }
+});
+
+document.getElementById("socialFeedList")?.addEventListener("click", async event => {
+  const like = event.target.closest("[data-social-react]");
+  const comment = event.target.closest("[data-social-comment]");
+
+  if (like) {
+    try {
+      await apiRequest(
+        "/api/social/posts/" + encodeURIComponent(like.dataset.socialReact) + "/reactions",
+        {
+          method: "POST",
+          body: JSON.stringify({ reaction: "like" })
+        }
+      );
+      socialStatus("Reaction recorded.");
+    } catch (error) {
+      socialStatus(error.message || "Reaction failed.", true);
+    }
+  }
+
+  if (comment) {
+    const content = prompt("Write your comment:");
+    if (!content || !content.trim()) return;
+
+    try {
+      await apiRequest(
+        "/api/social/posts/" + encodeURIComponent(comment.dataset.socialComment) + "/comments",
+        {
+          method: "POST",
+          body: JSON.stringify({ content: content.trim() })
+        }
+      );
+      socialStatus("Comment published.");
+      await socialLoadFeed();
+    } catch (error) {
+      socialStatus(error.message || "Comment failed.", true);
+    }
+  }
+});
+
+async function socialLoadGroups() {
+  const box = document.getElementById("socialGroupList");
+  if (!box) return;
+
+  box.textContent = "Loading groups...";
+
+  try {
+    const data = await apiRequest("/api/social/groups");
+    const groups = data.groups || [];
+
+    if (!groups.length) {
+      box.textContent = "No groups yet. Create a group to get started.";
+      return;
+    }
+
+    box.innerHTML = groups.map(group => `
+      <button type="button" class="action"
+        data-social-group="${socialEscape(group.id)}"
+        data-social-group-name="${socialEscape(group.name)}"
+        style="display:block;width:100%;margin:7px 0;text-align:left">
+        👥 ${socialEscape(group.name)}
+      </button>
+    `).join("");
+  } catch (error) {
+    box.textContent = error.message || "Could not load groups.";
+  }
+}
+
+document.getElementById("socialCreateGroupForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = document.getElementById("socialGroupName").value.trim();
+  const description = document.getElementById("socialGroupDescription").value.trim();
+
+  if (!name) return;
+
+  try {
+    await apiRequest("/api/social/groups", {
+      method: "POST",
+      body: JSON.stringify({ name, description })
+    });
+
+    document.getElementById("socialGroupName").value = "";
+    document.getElementById("socialGroupDescription").value = "";
+    socialStatus("Group created.");
+    await socialLoadGroups();
+  } catch (error) {
+    socialStatus(error.message || "Group creation failed.", true);
+  }
+});
+
+document.getElementById("socialGroupList")?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-social-group]");
+  if (!button) return;
+
+  socialActiveGroupId = button.dataset.socialGroup;
+  socialActiveGroupName = button.dataset.socialGroupName || "Group";
+
+  document.getElementById("socialActiveGroupName").textContent =
+    socialActiveGroupName;
+
+  document.getElementById("socialGroupChat").style.display = "block";
+  await socialLoadGroupMessages();
+});
+
+async function socialLoadGroupMessages() {
+  if (!socialActiveGroupId) return;
+
+  const box = document.getElementById("socialGroupMessages");
+  box.textContent = "Loading messages...";
+
+  try {
+    const data = await apiRequest(
+      "/api/social/groups/" + encodeURIComponent(socialActiveGroupId) + "/messages"
+    );
+
+    const messages = data.messages || [];
+
+    box.innerHTML = messages.map(message => `
+      <div style="padding:8px;border-bottom:1px solid #ddd">
+        <strong>${socialEscape(message.full_name || message.sender_name || "Member")}</strong>
+        <p style="white-space:pre-wrap;margin:5px 0">${socialEscape(message.body || "")}</p>
+        <small>${socialEscape(message.created_at || "")}</small>
+      </div>
+    `).join("") || "No messages in this group yet.";
+
+    box.scrollTop = box.scrollHeight;
+  } catch (error) {
+    box.textContent = error.message || "Could not load group messages.";
+  }
+}
+
+document.getElementById("socialGroupMessageForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!socialActiveGroupId) return;
+
+  const input = document.getElementById("socialGroupMessage");
+  const body = input.value.trim();
+  if (!body) return;
+
+  try {
+    await apiRequest(
+      "/api/social/groups/" + encodeURIComponent(socialActiveGroupId) + "/messages",
+      {
+        method: "POST",
+        body: JSON.stringify({ body })
+      }
+    );
+
+    input.value = "";
+    await socialLoadGroupMessages();
+  } catch (error) {
+    socialStatus(error.message || "Message sending failed.", true);
+  }
+});
+
+async function socialLoadNotifications() {
+  socialShowTab("notifications");
+
+  const box = document.getElementById("socialNotificationList");
+  if (!box) return;
+
+  box.textContent = "Loading notifications...";
+
+  try {
+    const data = await apiRequest("/api/social/notifications");
+    const notifications = data.notifications || [];
+
+    box.innerHTML = notifications.map(item => `
+      <article style="border-bottom:1px solid #ddd;padding:10px">
+        <strong>${socialEscape(item.title || "Notification")}</strong>
+        <p>${socialEscape(item.message || "")}</p>
+        <small>${socialEscape(item.created_at || "")}</small>
+      </article>
+    `).join("") || "You have no notifications.";
+  } catch (error) {
+    box.textContent = error.message || "Could not load notifications.";
+  }
+}
+
+async function socialMarkAllRead() {
+  try {
+    await apiRequest("/api/social/notifications/read-all", {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    socialStatus("Notifications marked as read.");
+    await socialLoadNotifications();
+  } catch (error) {
+    socialStatus(error.message || "Could not update notifications.", true);
+  }
+}
+
+/* Secure binary upload: do not send media as JSON. */
+document.getElementById("socialUploadButton")?.addEventListener("click", async () => {
+  const file = document.getElementById("socialMediaFile")?.files?.[0];
+  const status = document.getElementById("socialMediaStatus");
+  const output = document.getElementById("socialUploadedMedia");
+
+  if (!file) {
+    status.textContent = "Choose a photo, video or audio file first.";
+    return;
+  }
+
+  const token = sessionStorage.getItem("wakaunduApiToken");
+  status.textContent = "Uploading securely...";
+  output.textContent = "";
+
+  try {
+    const response = await fetch(API_BASE + "/api/social/media", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": file.type || "application/octet-stream",
+        "X-File-Name": encodeURIComponent(file.name)
+      },
+      body: file
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || result.success === false) {
+      throw new Error(result.message || result.error || "Media upload failed.");
+    }
+
+    const mediaId = result.media?.id || result.mediaId || result.id;
+    status.textContent = "Upload completed.";
+
+    if (mediaId) {
+      output.textContent = "Media uploaded. Media reference: " + mediaId;
+    } else {
+      output.textContent = "Upload completed. Server response received.";
+    }
+  } catch (error) {
+    status.textContent = error.message || "Media upload failed.";
+  }
+});
+
+/* Open Social from the member dashboard. */
+document.addEventListener("click", event => {
+  if (event.target.closest('[data-open="member-social"]')) {
+    socialShowTab("feed");
+  }
 });
 
 // Restore the authenticated member session once.
