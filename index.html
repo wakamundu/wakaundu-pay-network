@@ -1735,6 +1735,7 @@ main > .panel[style*="display: block"] {
     <button type="button" class="action" onclick="socialShowTab('groups')">👥 Group Chat</button>
     <button type="button" class="action" onclick="socialShowTab('media')">📷 Media</button>
     <button type="button" class="action" onclick="socialLoadNotifications()">🔔 Notifications</button>
+  <button type="button" class="action" onclick="socialShowTab('live')">🔴 Wakaûndū Live</button>
   </div>
 
   <div id="socialStatus" class="result" aria-live="polite"></div>
@@ -1780,7 +1781,45 @@ main > .panel[style*="display: block"] {
     <button type="button" class="action" onclick="socialMarkAllRead()">Mark All Read</button>
     <div id="socialNotificationList">Loading notifications...</div>
   </div>
+<div id="socialLiveTab" style="display:none">
+  <h3>🔴 WAKAÛNDŪ LIVE</h3>
 
+  <p>All registered members can watch live shows. Only approved broadcasters can go live.</p>
+
+  <div class="service-card">
+    <h3>Broadcaster application</h3>
+    <p id="liveBroadcasterStatus">Checking your application...</p>
+
+    <form id="liveApplyForm">
+      <label for="liveApplicationReason">Why would you like to become a broadcaster?</label>
+      <textarea id="liveApplicationReason"
+        maxlength="1000"
+        placeholder="Tell us about the shows you want to host..."
+        required></textarea>
+      <button class="action" type="submit">Submit Broadcaster Application</button>
+    </form>
+  </div>
+
+  <div class="service-card" id="liveStartShowBox" style="display:none">
+    <h3>Start a live show</h3>
+    <form id="liveStartShowForm">
+      <label for="liveShowTitle">Show title</label>
+      <input id="liveShowTitle" maxlength="120"
+        placeholder="Enter your show title" required>
+
+      <label for="liveShowDescription">Description</label>
+      <textarea id="liveShowDescription" maxlength="1000"
+        placeholder="What is your show about?"></textarea>
+
+      <button class="action" type="submit">Create Live Show</button>
+    </form>
+    <p id="liveStartMessage" aria-live="polite"></p>
+  </div>
+
+  <h3>📺 Live shows</h3>
+  <button type="button" class="action" onclick="liveLoadShows()">Refresh Live Shows</button>
+  <div id="liveShowsList">Loading live shows...</div>
+</div>
   <button type="button" class="back" data-home>← Back to Dashboard</button>
 </section>
 <!-- END WAKAÛNDŪ SOCIAL -->
@@ -5299,7 +5338,8 @@ function socialShowTab(tab) {
     feed: "socialFeedTab",
     groups: "socialGroupsTab",
     media: "socialMediaTab",
-    notifications: "socialNotificationsTab"
+    notifications: "socialNotificationsTab",
+     live: "socialLiveTab"
   };
 
   Object.values(tabs).forEach(id => {
@@ -5605,11 +5645,197 @@ document.getElementById("socialUploadButton")?.addEventListener("click", async (
     status.textContent = error.message || "Media upload failed.";
   }
 });
+/* =====================================================
+   WAKAÛNDŪ LIVE — MEMBER APPLICATION AND SHOWS
+   ===================================================== */
 
+async function liveLoadStatus() {
+  const statusBox = document.getElementById("liveBroadcasterStatus");
+  const applyForm = document.getElementById("liveApplyForm");
+  const startBox = document.getElementById("liveStartShowBox");
+
+  if (!statusBox) return;
+
+  statusBox.textContent = "Checking broadcaster status...";
+
+  try {
+    const data = await apiRequest("/api/live/broadcaster/status");
+
+    const status = data.broadcaster_status || "not_applied";
+    const application = data.application || null;
+
+    if (status === "approved") {
+      statusBox.textContent =
+        "APPROVED — You are authorised to create live shows.";
+
+      if (applyForm) applyForm.style.display = "none";
+      if (startBox) startBox.style.display = "block";
+
+    } else if (status === "pending") {
+      statusBox.textContent =
+        "PENDING — Your application is waiting for CEO/MD review.";
+
+      if (applyForm) applyForm.style.display = "none";
+      if (startBox) startBox.style.display = "none";
+
+    } else if (status === "suspended") {
+      statusBox.textContent =
+        "Your broadcaster access is currently suspended.";
+
+      if (applyForm) applyForm.style.display = "none";
+      if (startBox) startBox.style.display = "none";
+
+    } else {
+      statusBox.textContent =
+        status === "rejected"
+          ? "Your previous application was rejected. You may apply again."
+          : "You have not applied to become a broadcaster.";
+
+      if (applyForm) applyForm.style.display = "block";
+      if (startBox) startBox.style.display = "none";
+    }
+
+    if (application?.review_note) {
+      statusBox.textContent += " Review note: " + application.review_note;
+    }
+
+  } catch (error) {
+    statusBox.textContent =
+      error.message || "Could not check broadcaster status.";
+  }
+}
+
+document.getElementById("liveApplyForm")?.addEventListener(
+  "submit",
+  async event => {
+    event.preventDefault();
+
+    const reason =
+      document.getElementById("liveApplicationReason").value.trim();
+
+    const statusBox =
+      document.getElementById("liveBroadcasterStatus");
+
+    if (!reason) {
+      statusBox.textContent = "Please explain why you want to broadcast.";
+      return;
+    }
+
+    statusBox.textContent = "Submitting your application...";
+
+    try {
+      const data = await apiRequest("/api/live/broadcaster/apply", {
+        method: "POST",
+        body: JSON.stringify({ reason })
+      });
+
+      statusBox.textContent =
+        data.message || "Application submitted successfully.";
+
+      document.getElementById("liveApplicationReason").value = "";
+
+      await liveLoadStatus();
+
+    } catch (error) {
+      statusBox.textContent =
+        error.message || "Application could not be submitted.";
+    }
+  }
+);
+
+document.getElementById("liveStartShowForm")?.addEventListener(
+  "submit",
+  async event => {
+    event.preventDefault();
+
+    const title =
+      document.getElementById("liveShowTitle").value.trim();
+
+    const description =
+      document.getElementById("liveShowDescription").value.trim();
+
+    const message =
+      document.getElementById("liveStartMessage");
+
+    if (!title) {
+      message.textContent = "Enter a show title.";
+      return;
+    }
+
+    message.textContent = "Creating your show...";
+
+    try {
+      const data = await apiRequest("/api/live/shows", {
+        method: "POST",
+        body: JSON.stringify({ title, description })
+      });
+
+      message.textContent =
+        data.message || "Live show record created.";
+
+      document.getElementById("liveShowTitle").value = "";
+      document.getElementById("liveShowDescription").value = "";
+
+      await liveLoadShows();
+
+    } catch (error) {
+      message.textContent =
+        error.message || "Could not create the live show.";
+    }
+  }
+);
+
+async function liveLoadShows() {
+  const box = document.getElementById("liveShowsList");
+  if (!box) return;
+
+  box.textContent = "Loading live shows...";
+
+  try {
+    const data = await apiRequest("/api/live/shows");
+    const shows = data.shows || [];
+
+    if (!shows.length) {
+      box.textContent = "There are no live shows at the moment.";
+      return;
+    }
+
+    box.innerHTML = shows.map(show => `
+      <article style="
+        background:#fff;
+        color:#071b2e;
+        border:1px solid #c69a36;
+        border-radius:10px;
+        padding:12px;
+        margin:10px 0;
+      ">
+        <strong>🔴 ${socialEscape(show.title || "Live show")}</strong>
+        <p>${socialEscape(show.description || "")}</p>
+        <small>Host: ${socialEscape(show.host_name || "Wakaûndū Member")}</small>
+        <p><strong>Status:</strong> ${socialEscape(show.status || "live")}</p>
+        <p>Video streaming is not yet connected.</p>
+      </article>
+    `).join("");
+
+  } catch (error) {
+    box.textContent =
+      error.message || "Could not load live shows.";
+  }
+}
+   
+window.socialShowTab = socialShowTab;
+window.liveLoadNotifications = liveLoadShows;
+   
 /* Open Social from the member dashboard. */
 document.addEventListener("click", event => {
   if (event.target.closest('[data-open="member-social"]')) {
-    socialShowTab("feed");
+    if (tab === "feed") socialLoadFeed();
+if (tab === "groups") socialLoadGroups();
+if (tab === "notifications") socialLoadNotifications();
+
+if (tab === "live") {
+  liveLoadStatus();
+  liveLoadShows();
   }
 });
 /* MAKE SOCIAL BUTTON FUNCTIONS AVAILABLE TO HTML BUTTONS */
