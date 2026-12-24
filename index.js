@@ -3683,9 +3683,690 @@ async function socialDeletePost(db, session, postId) {
   };
 }
 
-
 /* =========================================================
    END OF PART 2
+   ========================================================= */
+/* =========================================================
+   PART 3 — MEDIA, CALL SIGNALING AND NOTIFICATIONS
+   ========================================================= */
+
+
+/* ---------- MEDIA CONFIGURATION ---------- */
+
+const SOCIAL_MEDIA_LIMITS = {
+  image: 8 * 1024 * 1024,
+  video: 30 * 1024 * 1024,
+  audio: 15 * 1024 * 1024
+};
+
+function socialMediaType(contentType) {
+  const type = String(contentType || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+
+  if ([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif"
+  ].includes(type)) {
+    return { type, category: "image", limit: SOCIAL_MEDIA_LIMITS.image };
+  }
+
+  if ([
+    "video/mp4",
+    "video/webm",
+    "video/quicktime"
+  ].includes(type)) {
+    return { type, category: "video", limit: SOCIAL_MEDIA_LIMITS.video };
+  }
+
+  if ([
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/aac",
+    "audio/ogg",
+    "audio/webm",
+    "audio/wav",
+    "audio/x-wav"
+  ].includes(type)) {
+    return { type, category: "audio", limit: SOCIAL_MEDIA_LIMITS.audio };
+  }
+
+  return null;
+}
+
+
+/* =========================================================
+   UPLOAD MEDIA TO R2
+   ========================================================= */
+
+async function socialUploadMedia(request, env, session) {
+  const memberId = await socialMemberId(session);
+
+  if (!env.CHAT_MEDIA) {
+    throw new Error("R2 storage is not configured. Check CHAT_MEDIA binding.");
+  }
+
+  const contentType = request.headers.get("Content-Type") || "";
+  const mediaInfo = socialMediaType(contentType);
+
+  if (!mediaInfo) {
+    throw new Error("Unsupported media format.");
+  }
+
+  const declaredLength = Number(
+    request.headers.get("Content-Length") || 0
+  );
+
+  if (declaredLength > mediaInfo.limit) {
+    throw new Error("Media exceeds the permitted upload size.");
+  }
+
+  const buffer = await request.arrayBuffer();
+
+  if (!buffer.byteLength) {
+    throw new Error("The uploaded file is empty.");
+  }
+
+  if (buffer.byteLength > mediaInfo.limit) {
+    throw new Error("Media exceeds the permitted upload size.");
+  }
+
+  const mediaId = socialId();
+  const objectKey = "social/" + memberId + "/" + mediaId;
+
+  await env.CHAT_MEDIA.put(objectKey, buffer, {
+    httpMetadata: {
+      contentType: mediaInfo.type,
+      cacheControl: "private, no-store"
+    },
+    customMetadata: {
+      mediaId,
+      memberId,
+      category: mediaInfo.category
+    }
+  });
+
+  try {
+    await env.DB.prepare(`
+      INSERT INTO wp_social_media
+        (id, member_id, object_key, content_type, category, size, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+    `).bind(
+      mediaId,
+      memberId,
+      objectKey,
+      mediaInfo.type,
+      mediaInfo.category,
+      buffer.byteLength
+    ).run();
+  } catch (error) {
+    await env.CHAT_MEDIA.delete(objectKey);
+    throw error;
+  }
+
+  return {
+    success: true,
+    media: {
+      id: mediaId,
+      category: mediaInfo.category,
+      content_type: mediaInfo.type,
+      size: buffer.byteLength
+    }
+  };
+}
+
+
+/* =========================================================
+   CHECK MEDIA ACCESS
+   ========================================================= */
+
+async function socialCanAccessMedia(db, media, memberId) {
+  if (String(media.member_id) === String(memberId)) {
+    return true;
+  }
+
+  const post = await db.prepare(`
+    SELECT p.id
+    FROM wp_social_posts p
+    WHERE p.media_id = ?
+      AND (
+        p.member_id = ?
+        OR p.id IN (
+          SELECT c.post_id
+          FROM wp_social_comments c
+          WHERE c.member_id = ?
+        )
+      )
+    LIMIT 1
+  `).bind(
+    media.id,
+    memberId,
+    memberId
+  ).first();
+
+  if (post) return true;
+
+  const groupMessage = await db.prepare(`
+    SELECT gm.id
+    FROM wp_social_group_messages gm
+    INNER JOIN wp_social_group_members gmem
+      ON gmem.group_id = gm.group_id
+    WHERE gm.media_id = ?
+      AND gmem.member_id = ?
+    LIMIT 1
+  `).bind(
+    media.id,
+    memberId
+  ).first();
+
+  return !!groupMessage;
+}
+
+
+/* =========================================================
+   DOWNLOAD / VIEW MEDIA
+   ========================================================= */
+
+async function socialGetMedia(request, env, session, mediaId) {
+  const memberId = await socialMemberId(session);
+
+  if (!env.CHAT_MEDIA) {
+    throw new Error("R2 storage is not configured.");
+  }
+
+  const media = await env.DB.prepare(`
+    SELECT *
+    FROM wp_social_media
+    WHERE id = ?
+    LIMIT 1
+  `).bind(mediaId).first();
+
+  if (!media) {
+    throw new Error("Media not found.");
+  }
+
+  const allowed = await socialCanAccessMedia(
+    env.DB,
+    media,
+    memberId
+  );
+
+  if (!allowed) {
+    throw new Error("You are not allowed to access this media.");
+  }
+
+  const object = await env.CHAT_MEDIA.get(media.object_key);
+
+  if (!object) {
+    throw new Error("Media file is missing from storage.");
+  }
+
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "Content-Type": media.content_type,
+      "Content-Length": String(media.size),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": "inline"
+    }
+  });
+}
+
+
+/* =========================================================
+   DELETE OWN MEDIA
+   ========================================================= */
+
+async function socialDeleteMedia(env, session, mediaId) {
+  const memberId = await socialMemberId(session);
+
+  const media = await env.DB.prepare(`
+    SELECT *
+    FROM wp_social_media
+    WHERE id = ?
+    LIMIT 1
+  `).bind(mediaId).first();
+
+  if (!media) {
+    throw new Error("Media not found.");
+  }
+
+  if (String(media.member_id) !== memberId) {
+    throw new Error("You can only delete media you uploaded.");
+  }
+
+  const usedInPost = await env.DB.prepare(`
+    SELECT id
+    FROM wp_social_posts
+    WHERE media_id = ?
+    LIMIT 1
+  `).bind(mediaId).first();
+
+  const usedInMessage = await env.DB.prepare(`
+    SELECT id
+    FROM wp_social_group_messages
+    WHERE media_id = ?
+    LIMIT 1
+  `).bind(mediaId).first();
+
+  if (usedInPost || usedInMessage) {
+    throw new Error("This media is attached to published content and cannot be deleted yet.");
+  }
+
+  await env.CHAT_MEDIA.delete(media.object_key);
+
+  await env.DB.prepare(`
+    DELETE FROM wp_social_media
+    WHERE id = ?
+      AND member_id = ?
+  `).bind(mediaId, memberId).run();
+
+  return {
+    success: true,
+    message: "Media deleted."
+  };
+}
+
+
+/* =========================================================
+   WEBRTC CALL SESSION TABLE
+   ========================================================= */
+
+async function ensureSocialCallTables(db) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS wp_social_calls (
+      id TEXT PRIMARY KEY,
+      caller_id TEXT NOT NULL,
+      receiver_id TEXT NOT NULL,
+      call_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ringing',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `).run();
+
+  await db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_wp_social_calls_receiver
+    ON wp_social_calls(receiver_id, status, created_at)
+  `).run();
+
+  await db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_wp_social_calls_caller
+    ON wp_social_calls(caller_id, created_at)
+  `).run();
+}
+
+
+/* =========================================================
+   START VOICE / VIDEO CALL
+   ========================================================= */
+
+async function socialStartCall(db, session, body) {
+  const callerId = await socialMemberId(session);
+  const receiverId = socialText(body.receiver_id, 100);
+  const callType = socialText(body.call_type, 20).toLowerCase();
+
+  if (!receiverId || receiverId === callerId) {
+    throw new Error("Choose another registered member.");
+  }
+
+  if (!["audio", "video"].includes(callType)) {
+    throw new Error("Call type must be audio or video.");
+  }
+
+  await requireExistingSocialMember(db, receiverId);
+
+  const callId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_calls
+      (id, caller_id, receiver_id, call_type, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 'ringing', datetime('now'), datetime('now'))
+  `).bind(
+    callId,
+    callerId,
+    receiverId,
+    callType
+  ).run();
+
+  await socialNotify(
+    db,
+    receiverId,
+    "incoming_call",
+    "Incoming " + callType + " call",
+    "You have an incoming call.",
+    callId
+  );
+
+  return {
+    success: true,
+    call: {
+      id: callId,
+      caller_id: callerId,
+      receiver_id: receiverId,
+      call_type: callType,
+      status: "ringing"
+    }
+  };
+}
+
+
+/* =========================================================
+   VERIFY CALL PARTICIPANT
+   ========================================================= */
+
+async function socialGetCall(db, callId, memberId) {
+  const call = await db.prepare(`
+    SELECT *
+    FROM wp_social_calls
+    WHERE id = ?
+      AND (
+        caller_id = ?
+        OR receiver_id = ?
+      )
+    LIMIT 1
+  `).bind(
+    callId,
+    memberId,
+    memberId
+  ).first();
+
+  if (!call) {
+    throw new Error("Call not found or access denied.");
+  }
+
+  return call;
+}
+
+
+/* =========================================================
+   SEND WEBRTC SIGNAL
+   ========================================================= */
+
+async function socialSendCallSignal(db, session, callId, body) {
+  const senderId = await socialMemberId(session);
+
+  const call = await socialGetCall(db, callId, senderId);
+
+  if (call.status === "ended" || call.status === "rejected") {
+    throw new Error("This call has already ended.");
+  }
+
+  const signalType = socialText(body.signal_type, 30).toLowerCase();
+
+  const allowedTypes = [
+    "offer",
+    "answer",
+    "ice-candidate",
+    "hangup",
+    "reject"
+  ];
+
+  if (!allowedTypes.includes(signalType)) {
+    throw new Error("Invalid call signal type.");
+  }
+
+  let signalData = body.signal_data;
+
+  if (
+    signalType === "offer" ||
+    signalType === "answer" ||
+    signalType === "ice-candidate"
+  ) {
+    if (
+      signalData === undefined ||
+      signalData === null ||
+      typeof signalData !== "object"
+    ) {
+      throw new Error("Valid WebRTC signal data is required.");
+    }
+
+    const serialized = JSON.stringify(signalData);
+
+    if (serialized.length > 20000) {
+      throw new Error("Call signal is too large.");
+    }
+  } else {
+    signalData = {};
+  }
+
+  const receiverId =
+    senderId === String(call.caller_id)
+      ? String(call.receiver_id)
+      : String(call.caller_id);
+
+  const signalId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_call_signals
+      (id, call_id, sender_id, receiver_id, signal_type, signal_data, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+  `).bind(
+    signalId,
+    callId,
+    senderId,
+    receiverId,
+    signalType,
+    JSON.stringify(signalData)
+  ).run();
+
+  if (signalType === "hangup" || signalType === "reject") {
+    await db.prepare(`
+      UPDATE wp_social_calls
+      SET status = ?,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(
+      signalType === "reject" ? "rejected" : "ended",
+      callId
+    ).run();
+  } else if (signalType === "answer") {
+    await db.prepare(`
+      UPDATE wp_social_calls
+      SET status = 'active',
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(callId).run();
+  }
+
+  await socialNotify(
+    db,
+    receiverId,
+    "call_signal",
+    "Call activity",
+    "New call activity is available.",
+    callId
+  );
+
+  return {
+    success: true,
+    signal_id: signalId
+  };
+}
+
+
+/* =========================================================
+   READ CALL SIGNALS
+   ========================================================= */
+
+async function socialListCallSignals(db, session, callId, url) {
+  const memberId = await socialMemberId(session);
+
+  await socialGetCall(db, callId, memberId);
+
+  const after = url.searchParams.get("after");
+
+  let result;
+
+  if (after) {
+    result = await db.prepare(`
+      SELECT
+        id,
+        call_id,
+        sender_id,
+        receiver_id,
+        signal_type,
+        signal_data,
+        created_at
+      FROM wp_social_call_signals
+      WHERE call_id = ?
+        AND receiver_id = ?
+        AND created_at > ?
+      ORDER BY created_at ASC
+      LIMIT 100
+    `).bind(
+      callId,
+      memberId,
+      after
+    ).all();
+  } else {
+    result = await db.prepare(`
+      SELECT
+        id,
+        call_id,
+        sender_id,
+        receiver_id,
+        signal_type,
+        signal_data,
+        created_at
+      FROM wp_social_call_signals
+      WHERE call_id = ?
+        AND receiver_id = ?
+      ORDER BY created_at ASC
+      LIMIT 100
+    `).bind(
+      callId,
+      memberId
+    ).all();
+  }
+
+  return {
+    success: true,
+    signals: (result.results || []).map(signal => ({
+      ...signal,
+      signal_data: JSON.parse(signal.signal_data || "{}")
+    }))
+  };
+}
+
+
+/* =========================================================
+   LIST INCOMING CALLS
+   ========================================================= */
+
+async function socialIncomingCalls(db, session) {
+  const memberId = await socialMemberId(session);
+
+  const result = await db.prepare(`
+    SELECT
+      c.id,
+      c.caller_id,
+      m.full_name AS caller_name,
+      c.call_type,
+      c.status,
+      c.created_at
+    FROM wp_social_calls c
+    INNER JOIN wp_members m
+      ON m.id = c.caller_id
+    WHERE c.receiver_id = ?
+      AND c.status = 'ringing'
+    ORDER BY c.created_at DESC
+    LIMIT 30
+  `).bind(memberId).all();
+
+  return {
+    success: true,
+    calls: result.results || []
+  };
+}
+
+
+/* =========================================================
+   NOTIFICATIONS
+   ========================================================= */
+
+async function socialListNotifications(db, session, url) {
+  const memberId = await socialMemberId(session);
+
+  const limitValue = Number(url.searchParams.get("limit") || 30);
+  const limit = Math.max(1, Math.min(100, limitValue || 30));
+
+  const result = await db.prepare(`
+    SELECT
+      id,
+      type,
+      title,
+      message,
+      reference_id,
+      is_read,
+      created_at
+    FROM wp_social_notifications
+    WHERE member_id = ?
+    ORDER BY created_at DESC
+    LIMIT ?
+  `).bind(memberId, limit).all();
+
+  const unread = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM wp_social_notifications
+    WHERE member_id = ?
+      AND is_read = 0
+  `).bind(memberId).first();
+
+  return {
+    success: true,
+    unread_count: Number(unread?.total || 0),
+    notifications: result.results || []
+  };
+}
+
+
+/* MARK ONE NOTIFICATION AS READ */
+
+async function socialMarkNotificationRead(db, session, notificationId) {
+  const memberId = await socialMemberId(session);
+
+  const result = await db.prepare(`
+    UPDATE wp_social_notifications
+    SET is_read = 1
+    WHERE id = ?
+      AND member_id = ?
+  `).bind(
+    notificationId,
+    memberId
+  ).run();
+
+  return {
+    success: true,
+    updated: Number(result.meta?.changes || 0)
+  };
+}
+
+
+/* MARK ALL NOTIFICATIONS AS READ */
+
+async function socialMarkAllNotificationsRead(db, session) {
+  const memberId = await socialMemberId(session);
+
+  await db.prepare(`
+    UPDATE wp_social_notifications
+    SET is_read = 1
+    WHERE member_id = ?
+      AND is_read = 0
+  `).bind(memberId).run();
+
+  return {
+    success: true,
+    message: "All notifications marked as read."
+  };
+}
+
+/* =========================================================
+   END OF PART 3
    ========================================================= */
 /* =========================================================
    F. ROUTER
@@ -3704,10 +4385,12 @@ async function handle(request, env) {
 
   let data = {};
 
-  if (method === "POST") {
-    data = await readBody(request);
-  }
+const isSocialMediaUpload =
+  method === "POST" && path === "/api/social/media";
 
+if (method === "POST" && !isSocialMediaUpload) {
+  data = await readBody(request);
+}
   /* -------------------- HEALTH -------------------- */
 
   if (
@@ -3794,8 +4477,196 @@ async function handle(request, env) {
   }
 
   /* -------------------- AUTHENTICATED ROUTES -------------------- */
+const session = await requireSession(db, request);
+    /* =======================================================
+     SOCIAL NETWORK — GROUPS, FEED, MEDIA, CALLS
+     ======================================================= */
 
-  const session = await requireSession(db, request);
+  /* GROUP ROUTES */
+
+  if (method === "POST" && path === "/api/social/groups") {
+    return socialCreateGroup(db, session, data);
+  }
+
+  if (method === "GET" && path === "/api/social/groups") {
+    return socialListGroups(db, session);
+  }
+
+  const groupMatch = path.match(
+    /^\/api\/social\/groups\/([^/]+)(?:\/(members|messages))?$/
+  );
+
+  if (groupMatch) {
+    const groupId = groupMatch[1];
+    const action = groupMatch[2];
+
+    if (!action && method === "GET") {
+      return socialListGroupMembers(db, session, groupId);
+    }
+
+    if (action === "members" && method === "GET") {
+      return socialListGroupMembers(db, session, groupId);
+    }
+
+    if (action === "members" && method === "POST") {
+      return socialAddGroupMember(db, session, groupId, data);
+    }
+
+    if (action === "members" && method === "DELETE") {
+      return socialRemoveGroupMember(
+        db,
+        session,
+        groupId,
+        url.searchParams.get("member_id")
+      );
+    }
+
+    if (action === "messages" && method === "GET") {
+      return socialListGroupMessages(db, session, groupId, url);
+    }
+
+    if (action === "messages" && method === "POST") {
+      return socialSendGroupMessage(db, session, groupId, data);
+    }
+  }
+
+
+  /* SOCIAL FEED */
+
+  if (method === "GET" && path === "/api/social/feed") {
+    return socialListFeed(db, session, url);
+  }
+
+  if (method === "POST" && path === "/api/social/posts") {
+    return socialCreatePost(db, session, data);
+  }
+
+  const postMatch = path.match(
+    /^\/api\/social\/posts\/([^/]+)(?:\/(comments|reactions))?$/
+  );
+
+  if (postMatch) {
+    const postId = postMatch[1];
+    const action = postMatch[2];
+
+    if (!action && method === "DELETE") {
+      return socialDeletePost(db, session, postId);
+    }
+
+    if (action === "comments" && method === "GET") {
+      return socialListComments(db, session, postId);
+    }
+
+    if (action === "comments" && method === "POST") {
+      return socialAddComment(db, session, postId, data);
+    }
+
+    if (action === "reactions" && method === "GET") {
+      return socialListReactions(db, session, postId);
+    }
+
+    if (action === "reactions" && method === "POST") {
+      return socialReactToPost(db, session, postId, data);
+    }
+
+    if (action === "reactions" && method === "DELETE") {
+      return socialRemoveReaction(db, session, postId);
+    }
+  }
+
+
+  /* PRIVATE MEDIA UPLOAD AND RETRIEVAL */
+
+  if (method === "POST" && path === "/api/social/media") {
+    return socialUploadMedia(request, env, session);
+  }
+
+  const mediaMatch = path.match(
+    /^\/api\/social\/media\/([^/]+)$/
+  );
+
+  if (mediaMatch && method === "GET") {
+    return socialGetMedia(
+      request,
+      env,
+      session,
+      mediaMatch[1]
+    );
+  }
+
+  if (mediaMatch && method === "DELETE") {
+    return socialDeleteMedia(
+      env,
+      session,
+      mediaMatch[1]
+    );
+  }
+
+
+  /* VOICE AND VIDEO CALLS */
+
+  if (method === "POST" && path === "/api/social/calls") {
+    return socialStartCall(db, session, data);
+  }
+
+  if (
+    method === "GET" &&
+    path === "/api/social/calls/incoming"
+  ) {
+    return socialIncomingCalls(db, session);
+  }
+
+  const callMatch = path.match(
+    /^\/api\/social\/calls\/([^/]+)\/signals$/
+  );
+
+  if (callMatch && method === "GET") {
+    return socialListCallSignals(
+      db,
+      session,
+      callMatch[1],
+      url
+    );
+  }
+
+  if (callMatch && method === "POST") {
+    return socialSendCallSignal(
+      db,
+      session,
+      callMatch[1],
+      data
+    );
+  }
+
+
+  /* NOTIFICATIONS */
+
+  if (
+    method === "GET" &&
+    path === "/api/social/notifications"
+  ) {
+    return socialListNotifications(db, session, url);
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/social/notifications/read-all"
+  ) {
+    return socialMarkAllNotificationsRead(db, session);
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/social/notifications/read"
+  ) {
+    return socialMarkNotificationRead(
+      db,
+      session,
+      clean(data.notification_id, 100)
+    );
+  }
+
+  /* END SOCIAL NETWORK ROUTES */
 
   /* -------------------- LOGOUT -------------------- */
 
