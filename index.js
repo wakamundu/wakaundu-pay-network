@@ -1,0 +1,3323 @@
+/* =========================================================
+   WAKAÛNDŪ PAY NETWORK
+   COMPLETE CLOUDFLARE WORKER
+   PART 1 OF 4 — CORE, DATABASE, SECURITY, AUTHENTICATION
+   ========================================================= */
+
+const PBKDF2_ITERATIONS = 210000;
+const SESSION_DAYS = 7;
+const encoder = new TextEncoder();
+
+/* -------------------- ERROR HANDLING -------------------- */
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function fail(status, message) {
+  throw new HttpError(status, message);
+}
+
+/* -------------------- GENERAL HELPERS -------------------- */
+
+function clean(value, max = 500) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function randomHex(bytes = 32) {
+  const data = new Uint8Array(bytes);
+  crypto.getRandomValues(data);
+  return Array.from(data, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(String(value))
+  );
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function equal(a, b) {
+  a = String(a ?? "");
+  b = String(b ?? "");
+
+  if (a.length !== b.length) return false;
+
+  let result = 0;
+  for (let i = 0; i < a.length; i++) {
+    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return result === 0;
+}
+
+function normalizePhone(value) {
+  let phone = String(value ?? "").replace(/[^\d+]/g, "");
+
+  if (phone.startsWith("+")) phone = phone.slice(1);
+  if (phone.startsWith("0") && phone.length === 10) {
+    phone = "254" + phone.slice(1);
+  } else if (phone.startsWith("7") && phone.length === 9) {
+    phone = "254" + phone;
+  } else if (phone.startsWith("1") && phone.length === 9) {
+    phone = "254" + phone;
+  }
+
+  if (!/^254[17]\d{8}$/.test(phone)) {
+    fail(400, "Enter a valid Kenyan mobile number.");
+  }
+
+  return "+" + phone;
+}
+
+function validAmount(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) {
+    fail(400, "Enter a valid amount.");
+  }
+  return Math.round(amount * 100) / 100;
+}
+
+async function readBody(request) {
+  try {
+    return await request.json();
+  } catch {
+    fail(400, "Invalid JSON request.");
+  }
+}
+
+/* -------------------- JSON AND CORS -------------------- */
+
+function json(data, status = 200, origin = "*") {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, X-Visitor-Token",
+      "Vary": "Origin"
+    }
+  });
+}
+
+/* -------------------- PIN SECURITY -------------------- */
+
+async function hashPin(pin) {
+  pin = String(pin ?? "");
+
+  if (!/^\d{4}$/.test(pin)) {
+    fail(400, "PIN must contain exactly four digits.");
+  }
+
+  const salt = randomHex(16);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(pin),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: encoder.encode(salt),
+      iterations: PBKDF2_ITERATIONS,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  const hash = Array.from(new Uint8Array(bits))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return { salt, hash };
+}
+
+async function verifyPin(pin, salt, expectedHash) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(String(pin)),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: encoder.encode(String(salt)),
+      iterations: PBKDF2_ITERATIONS,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  const actual = Array.from(new Uint8Array(bits))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return equal(actual, expectedHash);
+}
+
+/* -------------------- EXTRA DATABASE TABLES -------------------- */
+
+async function ensureExtraTables(db) {
+  const statements = [
+
+    `CREATE TABLE IF NOT EXISTS wp_audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_id TEXT,
+      actor_role TEXT,
+      action TEXT NOT NULL,
+      details TEXT,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_pin_recovery_requests (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      requested_at TEXT NOT NULL,
+      decided_at TEXT,
+      decided_by TEXT
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_customer_care_conversations (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      subject TEXT,
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_customer_care_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      sender_role TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_customer_care_callbacks (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      reason TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_public_care_conversations (
+      id TEXT PRIMARY KEY,
+      visitor_token_hash TEXT NOT NULL,
+      visitor_name TEXT,
+      visitor_phone TEXT,
+      subject TEXT,
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_public_care_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      sender_role TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_chat_conversations (
+      id TEXT PRIMARY KEY,
+      member_one_id TEXT NOT NULL,
+      member_two_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(member_one_id, member_two_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_chat_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      read_at TEXT
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS idx_care_messages_conversation
+      ON wp_customer_care_messages(conversation_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_public_care_messages_conversation
+      ON wp_public_care_messages(conversation_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_public_care_updated
+      ON wp_public_care_conversations(updated_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_audit_created
+      ON wp_audit_logs(created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_recovery_status
+      ON wp_pin_recovery_requests(status, requested_at)`
+  ];
+
+  for (const statement of statements) {
+    await db.prepare(statement).run();
+  }
+}
+
+/* -------------------- AUDIT LOGGING -------------------- */
+
+async function audit(db, actor, action, details = {}) {
+  let actorId = null;
+  let actorRole = "system";
+
+  if (actor && typeof actor === "object") {
+    actorId = actor.member_id || actor.id || null;
+    actorRole = actor.role || "system";
+  } else if (actor) {
+    actorId = String(actor);
+  }
+
+  await db.prepare(`
+    INSERT INTO wp_audit_logs
+      (id, actor_id, actor_role, action, details, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    actorId,
+    actorRole,
+    clean(action, 100),
+    JSON.stringify(details ?? {}),
+    new Date().toISOString()
+  ).run();
+}
+
+/* -------------------- SESSION MANAGEMENT -------------------- */
+
+async function createSession(db, memberId, role = "member") {
+  const token = randomHex(32);
+  const tokenHash = await sha256(token);
+  const expiresAt = new Date(
+    Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  await db.prepare(`
+    INSERT INTO wp_sessions
+      (id, member_id, token_hash, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    memberId,
+    tokenHash,
+    expiresAt,
+    new Date().toISOString()
+  ).run();
+
+  return { token, expiresAt };
+}
+
+async function authenticate(request, db, requiredRole = null) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!match) fail(401, "Please sign in to continue.");
+
+  const tokenHash = await sha256(match[1].trim());
+
+  const session = await db.prepare(`
+    SELECT id, member_id, expires_at
+    FROM wp_sessions
+    WHERE token_hash = ?
+    LIMIT 1
+  `).bind(tokenHash).first();
+
+  if (!session) fail(401, "Session is invalid. Please sign in again.");
+
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    await db.prepare(
+      "DELETE FROM wp_sessions WHERE id = ?"
+    ).bind(session.id).run();
+
+    fail(401, "Your session has expired. Please sign in again.");
+  }
+
+  if (String(session.member_id).startsWith("STAFF:")) {
+    const role = String(session.member_id).replace("STAFF:", "");
+
+    if (!["ceo", "md"].includes(role)) {
+      fail(403, "Invalid staff account.");
+    }
+
+    if (requiredRole && requiredRole !== role) {
+      fail(403, "You are not authorised to access this section.");
+    }
+
+    return {
+      id: session.id,
+      member_id: session.member_id,
+      role,
+      member: null,
+      phone: null
+    };
+  }
+
+  const member = await db.prepare(`
+    SELECT id, full_name, phone, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(session.member_id).first();
+
+  if (!member) fail(401, "Member account was not found.");
+
+  if (String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(403, "This member account is not active.");
+  }
+
+  if (requiredRole && requiredRole !== "member") {
+    fail(403, "This action requires a staff account.");
+  }
+
+  return {
+    id: session.id,
+    member_id: member.id,
+    role: "member",
+    member,
+    phone: member.phone
+  };
+}
+
+/* -------------------- MEMBER REGISTRATION -------------------- */
+
+async function registerMember(db, data) {
+  const fullName = clean(data.fullName || data.full_name, 120);
+  const phone = normalizePhone(data.phone);
+  const idType = clean(data.idType || data.id_type, 30).toUpperCase();
+  const idNumber = clean(data.idNumber || data.id_number, 60);
+  const pin = String(data.pin || "");
+
+  if (fullName.length < 3) {
+    fail(400, "Enter your full name.");
+  }
+
+  if (!["NATIONAL ID", "NATIONAL_ID", "PASSPORT"].includes(idType)) {
+    fail(400, "Select National ID or Passport.");
+  }
+
+  if (!idNumber) fail(400, "Enter your identification number.");
+  if (!/^\d{4}$/.test(pin)) fail(400, "PIN must contain four digits.");
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM wp_members
+    WHERE phone = ?
+    LIMIT 1
+  `).bind(phone).first();
+
+  if (existing) fail(409, "This phone number is already registered.");
+
+  const memberId = "MEM-" + randomHex(8).toUpperCase();
+  const customerId = memberId;
+  const authId = "AUTH-" + randomHex(8).toUpperCase();
+  const walletId = "WAL-" + randomHex(8).toUpperCase();
+  const pinData = await hashPin(pin);
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_members
+        (id, full_name, phone, id_type, id_number, status, created_at)
+      VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
+    `).bind(
+      memberId, fullName, phone,
+      idType.replace("_", " "), idNumber, now
+    ),
+
+    db.prepare(`
+      INSERT INTO wp_customers
+        (id, full_name, phone, created_at)
+      VALUES (?, ?, ?, ?)
+    `).bind(customerId, fullName, phone, now),
+
+    db.prepare(`
+      INSERT INTO wp_auth_users
+        (id, member_id, phone, pin_salt, pin_hash, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(
+      authId, memberId, phone,
+      pinData.salt, pinData.hash, now
+    ),
+
+    db.prepare(`
+      INSERT INTO wp_wallets
+        (wallet_id, member_id, available, savings, locked)
+      VALUES (?, ?, 0, 0, 0)
+    `).bind(walletId, memberId)
+  ]);
+
+  await audit(
+    db,
+    { member_id: memberId, role: "member" },
+    "MEMBER_REGISTERED",
+    { phone }
+  );
+
+  const session = await createSession(db, memberId);
+
+  return {
+    success: true,
+    message: "Registration successful.",
+    token: session.token,
+    expiresAt: session.expiresAt,
+    member: {
+      id: memberId,
+      displayName: "Member",
+      phone
+    }
+  };
+}
+
+/* -------------------- MEMBER LOGIN -------------------- */
+
+async function memberLogin(db, data) {
+  const phone = normalizePhone(data.phone);
+  const pin = String(data.pin || "");
+
+  if (!/^\d{4}$/.test(pin)) {
+    fail(400, "Enter your four-digit PIN.");
+  }
+
+  const member = await db.prepare(`
+    SELECT m.id, m.full_name, m.phone, m.status,
+           a.pin_salt, a.pin_hash
+    FROM wp_members m
+    INNER JOIN wp_auth_users a ON a.member_id = m.id
+    WHERE m.phone = ?
+    LIMIT 1
+  `).bind(phone).first();
+
+  if (!member || !await verifyPin(pin, member.pin_salt, member.pin_hash)) {
+    fail(401, "Incorrect phone number or PIN.");
+  }
+
+  if (String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(403, "This member account is not active.");
+  }
+
+  const session = await createSession(db, member.id);
+
+  await audit(
+    db,
+    { member_id: member.id, role: "member" },
+    "MEMBER_LOGIN",
+    { phone }
+  );
+
+  return {
+    success: true,
+    message: "Login successful.",
+    token: session.token,
+    expiresAt: session.expiresAt,
+    member: {
+      id: member.id,
+      displayName: "Member",
+      phone: member.phone
+    }
+  };
+}
+
+/* =========================================================
+   END OF PART 1
+   PART 2 CONTINUES IN THE SAME WORKER FILE.
+   DO NOT ADD ANOTHER WORKER EXPORT YET.
+   ========================================================= */
+/* =========================================================
+   WAKAÛNDŪ PAY NETWORK
+   PART 2 OF 4 — WALLET, PAYMENTS, CHAMA AND PIN RECOVERY
+   ========================================================= */
+
+/* -------------------- STAFF PERMISSIONS -------------------- */
+
+function requireStaff(session) {
+  if (!session || !["ceo", "md"].includes(session.role)) {
+    fail(403, "Staff authorisation required.");
+  }
+  return session;
+}
+
+function requireMember(session) {
+  if (!session || session.role !== "member") {
+    fail(403, "Member account required.");
+  }
+  return session;
+}
+
+/* -------------------- MEMBER LOOKUP -------------------- */
+
+async function getMemberById(db, memberId) {
+  return db.prepare(`
+    SELECT id, full_name, phone, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+}
+
+/* -------------------- WALLET DETAILS -------------------- */
+
+async function getMemberWallet(db, memberId) {
+  const wallet = await db.prepare(`
+    SELECT wallet_id, member_id, available, savings, locked
+    FROM wp_wallets
+    WHERE member_id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!wallet) fail(404, "Wallet not found.");
+
+  return {
+    walletId: wallet.wallet_id,
+    memberId: wallet.member_id,
+    available: Number(wallet.available || 0),
+    savings: Number(wallet.savings || 0),
+    locked: Number(wallet.locked || 0),
+    total: Number(wallet.available || 0) +
+      Number(wallet.savings || 0) +
+      Number(wallet.locked || 0)
+  };
+}
+
+/* -------------------- TRANSACTION HISTORY -------------------- */
+
+async function getMemberTransactions(db, memberId) {
+  const result = await db.prepare(`
+    SELECT *
+    FROM wp_transactions
+    WHERE member_id = ?
+    ORDER BY created_at DESC
+    LIMIT 100
+  `).bind(memberId).all();
+
+  return result.results || [];
+}
+
+/* -------------------- PAYMENT REQUESTS -------------------- */
+
+async function createPaymentRequest(db, session, data, requestType) {
+  requireMember(session);
+
+  const amount = validAmount(data.amount);
+  const reference = clean(data.reference || data.phone || "", 120);
+  const description = clean(data.description || data.reason || "", 250);
+
+  const allowedTypes = [
+    "DEPOSIT",
+    "WITHDRAWAL",
+    "TRANSFER",
+    "PAYMENT"
+  ];
+
+  const type = String(requestType || "").toUpperCase();
+
+  if (!allowedTypes.includes(type)) {
+    fail(400, "Invalid payment request type.");
+  }
+
+  const id = "WKT-" + randomHex(10).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.prepare(`
+    INSERT INTO wp_payment_requests
+      (id, member_id, request_type, amount, reference,
+       description, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)
+  `).bind(
+    id,
+    session.member_id,
+    type,
+    amount,
+    reference,
+    description,
+    now
+  ).run();
+
+  await audit(
+    db,
+    session,
+    "PAYMENT_REQUEST_CREATED",
+    { requestId: id, type, amount }
+  );
+
+  return {
+    success: true,
+    message: "Your request has been submitted for review.",
+    requestId: id,
+    status: "PENDING",
+    amount
+  };
+}
+
+/* -------------------- STAFF PAYMENT MONITORING -------------------- */
+
+async function getMonitoring(db, session) {
+  requireStaff(session);
+
+  const [memberCount, walletTotals, pendingRequests, recentRequests, transactions] =
+    await Promise.all([
+      db.prepare(`
+        SELECT COUNT(*) AS total
+        FROM wp_members
+      `).first(),
+
+      db.prepare(`
+        SELECT
+          COALESCE(SUM(available), 0) AS available,
+          COALESCE(SUM(savings), 0) AS savings,
+          COALESCE(SUM(locked), 0) AS locked
+        FROM wp_wallets
+      `).first(),
+
+      db.prepare(`
+        SELECT COUNT(*) AS total
+        FROM wp_payment_requests
+        WHERE status = 'PENDING'
+      `).first(),
+
+      db.prepare(`
+        SELECT p.*, m.full_name, m.phone
+        FROM wp_payment_requests p
+        LEFT JOIN wp_members m ON m.id = p.member_id
+        ORDER BY p.created_at DESC
+        LIMIT 100
+      `).all(),
+
+      db.prepare(`
+        SELECT *
+        FROM wp_transactions
+        ORDER BY created_at DESC
+        LIMIT 100
+      `).all()
+    ]);
+
+  return {
+    success: true,
+    members: Number(memberCount?.total || 0),
+    wallets: {
+      available: Number(walletTotals?.available || 0),
+      savings: Number(walletTotals?.savings || 0),
+      locked: Number(walletTotals?.locked || 0)
+    },
+    pendingPaymentRequests: Number(pendingRequests?.total || 0),
+    paymentRequests: recentRequests.results || [],
+    transactions: transactions.results || []
+  };
+}
+
+/* -------------------- PAYMENT REQUEST DECISION -------------------- */
+
+async function decidePaymentRequest(db, session, data) {
+  requireStaff(session);
+
+  const requestId = clean(data.requestId || data.id, 100);
+  const decision = String(data.decision || data.status || "").toUpperCase();
+
+  if (!requestId) fail(400, "Payment request ID is required.");
+
+  if (!["APPROVED", "REJECTED"].includes(decision)) {
+    fail(400, "Decision must be APPROVED or REJECTED.");
+  }
+
+  const request = await db.prepare(`
+    SELECT *
+    FROM wp_payment_requests
+    WHERE id = ?
+    LIMIT 1
+  `).bind(requestId).first();
+
+  if (!request) fail(404, "Payment request not found.");
+  if (request.status !== "PENDING") {
+    fail(409, "This request has already been reviewed.");
+  }
+
+  /*
+   * IMPORTANT:
+   * Approval records the decision only.
+   * It does not move money or create a completed transfer.
+   * Actual payment integration must be configured separately.
+   */
+
+  const now = new Date().toISOString();
+
+  await db.prepare(`
+    UPDATE wp_payment_requests
+    SET status = ?
+    WHERE id = ? AND status = 'PENDING'
+  `).bind(decision, requestId).run();
+
+  await audit(
+    db,
+    session,
+    "PAYMENT_REQUEST_" + decision,
+    { requestId, memberId: request.member_id }
+  );
+
+  return {
+    success: true,
+    message: "Payment request " + decision.toLowerCase() + ".",
+    requestId,
+    status: decision,
+    reviewedAt: now
+  };
+}
+
+/* -------------------- CHAMA MEMBERSHIP LOOKUP -------------------- */
+
+async function getChamaMembership(db, chamaId, memberId) {
+  return db.prepare(`
+    SELECT *
+    FROM wp_chama_members
+    WHERE chama_id = ?
+      AND member_id = ?
+    LIMIT 1
+  `).bind(chamaId, memberId).first();
+}
+
+/* -------------------- CHAMA CHAIRPERSON SECURITY -------------------- */
+
+async function requireChamaChair(db, chamaId, session) {
+  if (session.role === "ceo") return true;
+
+  requireMember(session);
+
+  const group = await db.prepare(`
+    SELECT id, created_by
+    FROM wp_chamas
+    WHERE id = ?
+    LIMIT 1
+  `).bind(chamaId).first();
+
+  if (!group) fail(404, "Chama group not found.");
+
+  const membership = await getChamaMembership(
+    db,
+    chamaId,
+    session.member_id
+  );
+
+  if (!membership ||
+      String(membership.status || "").toUpperCase() !== "ACTIVE") {
+    fail(403, "You are not an active member of this Chama.");
+  }
+
+  const role = String(membership.role || "").toUpperCase();
+
+  if (!["CHAIRPERSON", "CHAIR", "CHAIRMAN", "CHAIRWOMAN"].includes(role)) {
+    fail(403, "Only this Chama's chairperson or the CEO can approve membership.");
+  }
+
+  return true;
+}
+
+/* -------------------- CREATE CHAMA GROUP -------------------- */
+
+async function createChamaGroup(db, session, data) {
+  requireMember(session);
+
+  const member = await getMemberById(db, session.member_id);
+
+  if (!member ||
+      String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(403, "An active registered member account is required.");
+  }
+
+  const name = clean(data.name || data.chamaName, 120);
+  const description = clean(data.description, 500);
+
+  if (name.length < 3) {
+    fail(400, "Enter a Chama name of at least three characters.");
+  }
+
+  const id = "CHA-" + randomHex(8).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_chamas
+        (id, name, description, created_by, status, created_at)
+      VALUES (?, ?, ?, ?, 'ACTIVE', ?)
+    `).bind(id, name, description, session.member_id, now),
+
+    db.prepare(`
+      INSERT INTO wp_chama_members
+        (id, chama_id, member_id, role, status, joined_at)
+      VALUES (?, ?, ?, 'CHAIRPERSON', 'ACTIVE', ?)
+    `).bind(
+      "CHM-" + randomHex(8).toUpperCase(),
+      id,
+      session.member_id,
+      now
+    )
+  ]);
+
+  await audit(
+    db,
+    session,
+    "CHAMA_CREATED",
+    { chamaId: id, name }
+  );
+
+  return {
+    success: true,
+    message: "Chama group created successfully.",
+    chamaId: id,
+    name,
+    role: "CHAIRPERSON"
+  };
+}
+
+/* -------------------- LIST CHAMA GROUPS -------------------- */
+
+async function listChamaGroups(db, session) {
+  if (["ceo", "md"].includes(session.role)) {
+    const result = await db.prepare(`
+      SELECT c.*,
+        (SELECT COUNT(*)
+         FROM wp_chama_members cm
+         WHERE cm.chama_id = c.id
+           AND cm.status = 'ACTIVE') AS member_count
+      FROM wp_chamas c
+      ORDER BY c.created_at DESC
+    `).all();
+
+    return result.results || [];
+  }
+
+  requireMember(session);
+
+  const result = await db.prepare(`
+    SELECT DISTINCT c.*,
+      (SELECT COUNT(*)
+       FROM wp_chama_members cm2
+       WHERE cm2.chama_id = c.id
+         AND cm2.status = 'ACTIVE') AS member_count
+    FROM wp_chamas c
+    LEFT JOIN wp_chama_members cm
+      ON cm.chama_id = c.id
+    WHERE c.created_by = ?
+       OR (cm.member_id = ? AND cm.status IN ('ACTIVE', 'PENDING'))
+    ORDER BY c.created_at DESC
+  `).bind(session.member_id, session.member_id).all();
+
+  return result.results || [];
+}
+
+/* -------------------- REQUEST TO JOIN CHAMA -------------------- */
+
+async function requestChamaMembership(db, session, data) {
+  requireMember(session);
+
+  const chamaId = clean(data.chamaId || data.chama_id, 100);
+  if (!chamaId) fail(400, "Chama group ID is required.");
+
+  const group = await db.prepare(`
+    SELECT id, status
+    FROM wp_chamas
+    WHERE id = ?
+    LIMIT 1
+  `).bind(chamaId).first();
+
+  if (!group) fail(404, "Chama group not found.");
+
+  if (String(group.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(403, "This Chama is not accepting membership requests.");
+  }
+
+  const existing = await getChamaMembership(
+    db,
+    chamaId,
+    session.member_id
+  );
+
+  if (existing &&
+      String(existing.status).toUpperCase() === "ACTIVE") {
+    fail(409, "You are already an active member of this Chama.");
+  }
+
+  const now = new Date().toISOString();
+
+  if (existing) {
+    await db.prepare(`
+      UPDATE wp_chama_members
+      SET status = 'PENDING'
+      WHERE chama_id = ? AND member_id = ?
+    `).bind(chamaId, session.member_id).run();
+  } else {
+    await db.prepare(`
+      INSERT INTO wp_chama_members
+        (id, chama_id, member_id, role, status, joined_at)
+      VALUES (?, ?, ?, 'MEMBER', 'PENDING', ?)
+    `).bind(
+      "CHM-" + randomHex(8).toUpperCase(),
+      chamaId,
+      session.member_id,
+      now
+    ).run();
+  }
+
+  await audit(
+    db,
+    session,
+    "CHAMA_MEMBERSHIP_REQUESTED",
+    { chamaId }
+  );
+
+  return {
+    success: true,
+    message: "Your membership request has been sent.",
+    status: "PENDING"
+  };
+}
+
+/* -------------------- LIST CHAMA MEMBERS -------------------- */
+
+async function listChamaMembers(db, session, chamaId) {
+  if (!chamaId) fail(400, "Chama group ID is required.");
+
+  const group = await db.prepare(`
+    SELECT id, created_by
+    FROM wp_chamas
+    WHERE id = ?
+    LIMIT 1
+  `).bind(chamaId).first();
+
+  if (!group) fail(404, "Chama group not found.");
+
+  if (session.role === "member") {
+    const membership = await getChamaMembership(
+      db,
+      chamaId,
+      session.member_id
+    );
+
+    if (!membership && group.created_by !== session.member_id) {
+      fail(403, "You cannot view this Chama's members.");
+    }
+
+    if (membership &&
+        String(membership.status).toUpperCase() !== "ACTIVE") {
+      fail(403, "Your Chama membership is not active.");
+    }
+  } else {
+    requireStaff(session);
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      cm.id AS membership_id,
+      cm.member_id,
+      cm.role,
+      cm.status,
+      cm.joined_at,
+      m.full_name,
+      m.phone
+    FROM wp_chama_members cm
+    INNER JOIN wp_members m ON m.id = cm.member_id
+    WHERE cm.chama_id = ?
+    ORDER BY cm.joined_at ASC
+  `).bind(chamaId).all();
+
+  return result.results || [];
+}
+
+/* -------------------- APPROVE OR REJECT CHAMA MEMBER -------------------- */
+
+async function decideChamaMembership(db, session, data) {
+  const chamaId = clean(data.chamaId || data.chama_id, 100);
+  const memberId = clean(data.memberId || data.member_id, 100);
+  const decision = String(data.decision || data.status || "").toUpperCase();
+
+  if (!chamaId || !memberId) {
+    fail(400, "Chama ID and member ID are required.");
+  }
+
+  if (!["APPROVED", "REJECTED"].includes(decision)) {
+    fail(400, "Decision must be APPROVED or REJECTED.");
+  }
+
+  await requireChamaChair(db, chamaId, session);
+
+  if (memberId === session.member_id) {
+    fail(403, "You cannot approve or reject your own membership request.");
+  }
+
+  const request = await getChamaMembership(db, chamaId, memberId);
+
+  if (!request) fail(404, "Membership request not found.");
+
+  if (String(request.status).toUpperCase() !== "PENDING") {
+    fail(409, "This membership request has already been reviewed.");
+  }
+
+  const newStatus = decision === "APPROVED" ? "ACTIVE" : "REJECTED";
+
+  await db.prepare(`
+    UPDATE wp_chama_members
+    SET status = ?
+    WHERE chama_id = ?
+      AND member_id = ?
+      AND status = 'PENDING'
+  `).bind(newStatus, chamaId, memberId).run();
+
+  await audit(
+    db,
+    session,
+    "CHAMA_MEMBERSHIP_" + decision,
+    { chamaId, memberId }
+  );
+
+  return {
+    success: true,
+    message: "Membership request " + decision.toLowerCase() + ".",
+    status: newStatus
+  };
+}
+
+/* -------------------- CHAMA CONTRIBUTION -------------------- */
+
+async function createChamaContribution(db, session, data) {
+  requireMember(session);
+
+  const chamaId = clean(data.chamaId || data.chama_id, 100);
+  const selectedMemberId = clean(
+    data.selectedMemberId || data.selected_member_id || session.member_id,
+    100
+  );
+  const amount = validAmount(data.amount);
+  const description = clean(data.description || data.note || "", 250);
+
+  if (!chamaId) fail(400, "Chama group ID is required.");
+
+  const ownMembership = await getChamaMembership(
+    db,
+    chamaId,
+    session.member_id
+  );
+
+  if (!ownMembership ||
+      String(ownMembership.status).toUpperCase() !== "ACTIVE") {
+    fail(403, "You must be an active Chama member to contribute.");
+  }
+
+  const selectedMembership = await getChamaMembership(
+    db,
+    chamaId,
+    selectedMemberId
+  );
+
+  if (!selectedMembership ||
+      String(selectedMembership.status).toUpperCase() !== "ACTIVE") {
+    fail(400, "The selected recipient is not an active Chama member.");
+  }
+
+  const id = "CHC-" + randomHex(10).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.prepare(`
+    INSERT INTO wp_chama_contributions
+      (id, chama_id, member_id, contributor_member_id,
+       selected_member_id, amount, status, description, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+  `).bind(
+    id,
+    chamaId,
+    session.member_id,
+    session.member_id,
+    selectedMemberId,
+    amount,
+    description,
+    now
+  ).run();
+
+  await audit(
+    db,
+    session,
+    "CHAMA_CONTRIBUTION_RECORDED",
+    { contributionId: id, chamaId, amount, selectedMemberId }
+  );
+
+  return {
+    success: true,
+    message: "Contribution recorded for verification.",
+    contributionId: id,
+    status: "PENDING"
+  };
+}
+
+/* -------------------- LIST CHAMA CONTRIBUTIONS -------------------- */
+
+async function listChamaContributions(db, session, chamaId = "") {
+  let sql = `
+    SELECT cc.*,
+      contributor.full_name AS contributor_name,
+      selected.full_name AS selected_member_name,
+      c.name AS chama_name
+    FROM wp_chama_contributions cc
+    LEFT JOIN wp_members contributor
+      ON contributor.id = COALESCE(cc.contributor_member_id, cc.member_id)
+    LEFT JOIN wp_members selected
+      ON selected.id = cc.selected_member_id
+    LEFT JOIN wp_chamas c ON c.id = cc.chama_id
+  `;
+
+  const bindings = [];
+
+  if (chamaId) {
+    sql += " WHERE cc.chama_id = ?";
+    bindings.push(chamaId);
+  }
+
+  if (session.role === "member") {
+    sql += chamaId ? " AND " : " WHERE ";
+    sql += `(
+      cc.member_id = ?
+      OR cc.contributor_member_id = ?
+      OR cc.selected_member_id = ?
+    )`;
+    bindings.push(
+      session.member_id,
+      session.member_id,
+      session.member_id
+    );
+  } else {
+    requireStaff(session);
+  }
+
+  sql += " ORDER BY cc.created_at DESC LIMIT 200";
+
+  const result = await db.prepare(sql).bind(...bindings).all();
+  return result.results || [];
+}
+
+/* -------------------- CHANGE MEMBER PIN -------------------- */
+
+async function changeMemberPin(db, session, data) {
+  requireMember(session);
+
+  const currentPin = String(data.currentPin || data.current_pin || "");
+  const newPin = String(data.newPin || data.new_pin || "");
+
+  if (!/^\d{4}$/.test(currentPin)) {
+    fail(400, "Enter your current four-digit PIN.");
+  }
+
+  if (!/^\d{4}$/.test(newPin)) {
+    fail(400, "New PIN must contain four digits.");
+  }
+
+  if (currentPin === newPin) {
+    fail(400, "Your new PIN must be different from your current PIN.");
+  }
+
+  const auth = await db.prepare(`
+    SELECT id, pin_salt, pin_hash
+    FROM wp_auth_users
+    WHERE member_id = ?
+    LIMIT 1
+  `).bind(session.member_id).first();
+
+  if (!auth || !await verifyPin(
+    currentPin,
+    auth.pin_salt,
+    auth.pin_hash
+  )) {
+    fail(401, "Your current PIN is incorrect.");
+  }
+
+  const pinData = await hashPin(newPin);
+
+  await db.prepare(`
+    UPDATE wp_auth_users
+    SET pin_salt = ?, pin_hash = ?
+    WHERE member_id = ?
+  `).bind(
+    pinData.salt,
+    pinData.hash,
+    session.member_id
+  ).run();
+
+  await audit(
+    db,
+    session,
+    "MEMBER_PIN_CHANGED",
+    {}
+  );
+
+  return {
+    success: true,
+    message: "Your PIN has been changed successfully."
+  };
+}
+
+/* -------------------- PUBLIC PIN RECOVERY REQUEST -------------------- */
+
+async function createPinRecoveryRequest(db, data) {
+  const phone = normalizePhone(data.phone);
+
+  const member = await db.prepare(`
+    SELECT id
+    FROM wp_members
+    WHERE phone = ?
+    LIMIT 1
+  `).bind(phone).first();
+
+  /*
+   * Do not reveal whether a phone number is registered.
+   */
+
+  if (!member) {
+    return {
+      success: true,
+      message: "If the account is registered, Customer Care will review the request."
+    };
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM wp_pin_recovery_requests
+    WHERE member_id = ?
+      AND status = 'PENDING'
+    LIMIT 1
+  `).bind(member.id).first();
+
+  if (existing) {
+    return {
+      success: true,
+      message: "Your recovery request is already awaiting review."
+    };
+  }
+
+  const id = "PIN-" + randomHex(8).toUpperCase();
+
+  await db.prepare(`
+    INSERT INTO wp_pin_recovery_requests
+      (id, member_id, phone, status, requested_at)
+    VALUES (?, ?, ?, 'PENDING', ?)
+  `).bind(
+    id,
+    member.id,
+    phone,
+    new Date().toISOString()
+  ).run();
+
+  await audit(
+    db,
+    { member_id: member.id, role: "member" },
+    "PIN_RECOVERY_REQUESTED",
+    {}
+  );
+
+  return {
+    success: true,
+    message: "Your recovery request has been submitted for review."
+  };
+}
+
+/* -------------------- STAFF PIN RECOVERY INBOX -------------------- */
+
+async function listPinRecoveryRequests(db, session) {
+  requireStaff(session);
+
+  const result = await db.prepare(`
+    SELECT
+      r.id,
+      r.member_id,
+      r.phone,
+      r.status,
+      r.requested_at,
+      r.decided_at,
+      r.decided_by,
+      m.full_name
+    FROM wp_pin_recovery_requests r
+    LEFT JOIN wp_members m ON m.id = r.member_id
+    ORDER BY r.requested_at DESC
+    LIMIT 100
+  `).all();
+
+  return result.results || [];
+}
+
+/* -------------------- STAFF DECISION ON PIN RECOVERY -------------------- */
+
+async function decidePinRecovery(db, session, data) {
+  requireStaff(session);
+
+  const requestId = clean(data.requestId || data.id, 100);
+  const decision = String(data.decision || data.status || "").toUpperCase();
+
+  if (!requestId) fail(400, "Recovery request ID is required.");
+
+  if (!["APPROVED", "REJECTED"].includes(decision)) {
+    fail(400, "Decision must be APPROVED or REJECTED.");
+  }
+
+  const request = await db.prepare(`
+    SELECT *
+    FROM wp_pin_recovery_requests
+    WHERE id = ?
+    LIMIT 1
+  `).bind(requestId).first();
+
+  if (!request) fail(404, "Recovery request not found.");
+
+  if (request.status !== "PENDING") {
+    fail(409, "This recovery request has already been reviewed.");
+  }
+
+  await db.prepare(`
+    UPDATE wp_pin_recovery_requests
+    SET status = ?, decided_at = ?, decided_by = ?
+    WHERE id = ? AND status = 'PENDING'
+  `).bind(
+    decision,
+    new Date().toISOString(),
+    session.member_id,
+    requestId
+  ).run();
+
+  await audit(
+    db,
+    session,
+    "PIN_RECOVERY_" + decision,
+    { requestId, memberId: request.member_id }
+  );
+
+  return {
+    success: true,
+    message: "Recovery request " + decision.toLowerCase() + ".",
+    status: decision
+  };
+}
+
+/* -------------------- PIN RESET SAFETY -------------------- */
+
+async function completePinRecovery() {
+  fail(
+    503,
+    "PIN reset is not enabled until secure phone verification is configured."
+  );
+}
+
+/* =========================================================
+   END OF PART 2
+   PART 3 CONTINUES IN THE SAME WORKER FILE.
+   DO NOT ADD ANOTHER WORKER EXPORT YET.
+   ========================================================= */
+/* =========================================================
+   WAKAÛNDŪ PAY NETWORK
+   PART 3 OF 4 — CUSTOMER CARE, PUBLIC CHAT,
+   MEMBER OVERSIGHT AND PRIVATE MEMBER CHAT
+   ========================================================= */
+
+/* -------------------- MEMBER CONVERSATION OWNERSHIP -------------------- */
+
+async function getConversationForMember(db, conversationId, memberId) {
+  const conversation = await db.prepare(`
+    SELECT *
+    FROM wp_customer_care_conversations
+    WHERE id = ?
+    LIMIT 1
+  `).bind(conversationId).first();
+
+  if (!conversation) {
+    fail(404, "Customer Care conversation not found.");
+  }
+
+  if (conversation.member_id !== memberId) {
+    fail(403, "You cannot access another member's conversation.");
+  }
+
+  return conversation;
+}
+
+/* -------------------- PUBLIC VISITOR TOKEN -------------------- */
+
+function getVisitorToken(request) {
+  const token = clean(
+    request.headers.get("X-Visitor-Token") || "",
+    200
+  );
+
+  if (!/^[a-f0-9]{64}$/i.test(token)) {
+    fail(401, "Visitor chat session is invalid. Start a new conversation.");
+  }
+
+  return token;
+}
+
+async function getPublicConversation(db, conversationId, token) {
+  const tokenHash = await sha256(token);
+
+  const conversation = await db.prepare(`
+    SELECT *
+    FROM wp_public_care_conversations
+    WHERE id = ?
+      AND visitor_token_hash = ?
+    LIMIT 1
+  `).bind(conversationId, tokenHash).first();
+
+  if (!conversation) {
+    fail(403, "You are not authorised to access this visitor conversation.");
+  }
+
+  return conversation;
+}
+
+/* -------------------- CREATE PUBLIC VISITOR CONVERSATION -------------------- */
+
+async function createPublicCareConversation(db, data) {
+  const visitorName = clean(data.name || data.fullName, 100);
+  const visitorPhone = data.phone
+    ? normalizePhone(data.phone)
+    : "";
+
+  const subject = clean(data.subject || "Pre-membership enquiry", 150);
+  const message = clean(data.message, 4000);
+
+  if (visitorName.length < 2) {
+    fail(400, "Enter your name.");
+  }
+
+  if (message.length < 2) {
+    fail(400, "Enter your message.");
+  }
+
+  /*
+   * A random visitor token is returned once.
+   * Only its SHA-256 hash is stored in D1.
+   */
+
+  const visitorToken = randomHex(32);
+  const tokenHash = await sha256(visitorToken);
+
+  const conversationId = "PUB-" + randomHex(10).toUpperCase();
+  const messageId = "PUBM-" + randomHex(10).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_public_care_conversations
+        (id, visitor_token_hash, visitor_name, visitor_phone,
+         subject, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?)
+    `).bind(
+      conversationId,
+      tokenHash,
+      visitorName,
+      visitorPhone,
+      subject,
+      now,
+      now
+    ),
+
+    db.prepare(`
+      INSERT INTO wp_public_care_messages
+        (id, conversation_id, sender_id, sender_role, message, created_at)
+      VALUES (?, ?, ?, 'visitor', ?, ?)
+    `).bind(
+      messageId,
+      conversationId,
+      "VISITOR",
+      message,
+      now
+    )
+  ]);
+
+  return {
+    success: true,
+    message: "Your message has been sent to Customer Care.",
+    conversationId,
+    visitorToken,
+    status: "OPEN"
+  };
+}
+
+/* -------------------- PUBLIC VISITOR MESSAGE HISTORY -------------------- */
+
+async function listPublicCareMessages(db, conversationId, token) {
+  await getPublicConversation(db, conversationId, token);
+
+  const result = await db.prepare(`
+    SELECT id, conversation_id, sender_id, sender_role, message, created_at
+    FROM wp_public_care_messages
+    WHERE conversation_id = ?
+    ORDER BY created_at ASC
+    LIMIT 300
+  `).bind(conversationId).all();
+
+  return result.results || [];
+}
+
+/* -------------------- PUBLIC VISITOR SEND MESSAGE -------------------- */
+
+async function sendPublicCareMessage(db, conversationId, token, data) {
+  const conversation = await getPublicConversation(
+    db,
+    conversationId,
+    token
+  );
+
+  if (String(conversation.status).toUpperCase() !== "OPEN") {
+    fail(403, "This conversation is closed.");
+  }
+
+  const message = clean(data.message, 4000);
+
+  if (message.length < 1) {
+    fail(400, "Enter a message.");
+  }
+
+  const id = "PUBM-" + randomHex(10).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_public_care_messages
+        (id, conversation_id, sender_id, sender_role, message, created_at)
+      VALUES (?, ?, 'VISITOR', 'visitor', ?, ?)
+    `).bind(id, conversationId, message, now),
+
+    db.prepare(`
+      UPDATE wp_public_care_conversations
+      SET updated_at = ?
+      WHERE id = ?
+    `).bind(now, conversationId)
+  ]);
+
+  return {
+    success: true,
+    message: "Message sent.",
+    messageId: id
+  };
+}
+
+/* -------------------- CUSTOMER CARE CONVERSATION LIST -------------------- */
+
+async function listCustomerCareConversations(db, session, staffView = false) {
+  if (staffView) {
+    requireStaff(session);
+
+    const [members, visitors] = await Promise.all([
+      db.prepare(`
+        SELECT
+          c.id,
+          c.member_id,
+          c.subject,
+          c.status,
+          c.created_at,
+          c.updated_at,
+          m.full_name,
+          m.phone,
+          'member' AS conversation_type
+        FROM wp_customer_care_conversations c
+        LEFT JOIN wp_members m ON m.id = c.member_id
+        ORDER BY c.updated_at DESC
+        LIMIT 100
+      `).all(),
+
+      db.prepare(`
+        SELECT
+          c.id,
+          NULL AS member_id,
+          c.subject,
+          c.status,
+          c.created_at,
+          c.updated_at,
+          c.visitor_name AS full_name,
+          c.visitor_phone AS phone,
+          'visitor' AS conversation_type
+        FROM wp_public_care_conversations c
+        ORDER BY c.updated_at DESC
+        LIMIT 100
+      `).all()
+    ]);
+
+    return [
+      ...(members.results || []),
+      ...(visitors.results || [])
+    ].sort((a, b) =>
+      String(b.updated_at || "").localeCompare(String(a.updated_at || ""))
+    ).slice(0, 200);
+  }
+
+  requireMember(session);
+
+  const result = await db.prepare(`
+    SELECT *
+    FROM wp_customer_care_conversations
+    WHERE member_id = ?
+    ORDER BY updated_at DESC
+    LIMIT 100
+  `).bind(session.member_id).all();
+
+  return result.results || [];
+}
+
+/* -------------------- CREATE MEMBER CUSTOMER CARE THREAD -------------------- */
+
+async function createCustomerCareConversation(db, session, data) {
+  requireMember(session);
+
+  const subject = clean(data.subject || "Customer Care enquiry", 150);
+  const message = clean(data.message, 4000);
+
+  if (message.length < 1) {
+    fail(400, "Enter your message.");
+  }
+
+  const id = "CC-" + randomHex(10).toUpperCase();
+  const messageId = "CCM-" + randomHex(10).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_customer_care_conversations
+        (id, member_id, subject, status, created_at, updated_at)
+      VALUES (?, ?, ?, 'OPEN', ?, ?)
+    `).bind(id, session.member_id, subject, now, now),
+
+    db.prepare(`
+      INSERT INTO wp_customer_care_messages
+        (id, conversation_id, sender_id, sender_role, message, created_at)
+      VALUES (?, ?, ?, 'member', ?, ?)
+    `).bind(
+      messageId,
+      id,
+      session.member_id,
+      message,
+      now
+    )
+  ]);
+
+  await audit(
+    db,
+    session,
+    "CUSTOMER_CARE_CONVERSATION_CREATED",
+    { conversationId: id }
+  );
+
+  return {
+    success: true,
+    conversationId: id,
+    message: "Your Customer Care message has been sent."
+  };
+}
+
+/* -------------------- CUSTOMER CARE MESSAGE HISTORY -------------------- */
+
+async function listConversationMessages(db, session, conversationId) {
+  if (String(conversationId).startsWith("PUB-")) {
+    requireStaff(session);
+
+    const exists = await db.prepare(`
+      SELECT id
+      FROM wp_public_care_conversations
+      WHERE id = ?
+      LIMIT 1
+    `).bind(conversationId).first();
+
+    if (!exists) fail(404, "Visitor conversation not found.");
+
+    const result = await db.prepare(`
+      SELECT id, conversation_id, sender_id, sender_role, message, created_at
+      FROM wp_public_care_messages
+      WHERE conversation_id = ?
+      ORDER BY created_at ASC
+      LIMIT 300
+    `).bind(conversationId).all();
+
+    return result.results || [];
+  }
+
+  if (session.role === "member") {
+    await getConversationForMember(
+      db,
+      conversationId,
+      session.member_id
+    );
+  } else {
+    requireStaff(session);
+
+    const exists = await db.prepare(`
+      SELECT id
+      FROM wp_customer_care_conversations
+      WHERE id = ?
+      LIMIT 1
+    `).bind(conversationId).first();
+
+    if (!exists) fail(404, "Customer Care conversation not found.");
+  }
+
+  const result = await db.prepare(`
+    SELECT id, conversation_id, sender_id, sender_role, message, created_at
+    FROM wp_customer_care_messages
+    WHERE conversation_id = ?
+    ORDER BY created_at ASC
+    LIMIT 300
+  `).bind(conversationId).all();
+
+  return result.results || [];
+}
+
+/* -------------------- SEND CUSTOMER CARE MESSAGE -------------------- */
+
+async function sendCustomerCareMessage(db, session, conversationId, data) {
+  const message = clean(data.message, 4000);
+
+  if (message.length < 1) {
+    fail(400, "Enter your message.");
+  }
+
+  const now = new Date().toISOString();
+
+  if (String(conversationId).startsWith("PUB-")) {
+    requireStaff(session);
+
+    const conversation = await db.prepare(`
+      SELECT id, status
+      FROM wp_public_care_conversations
+      WHERE id = ?
+      LIMIT 1
+    `).bind(conversationId).first();
+
+    if (!conversation) fail(404, "Visitor conversation not found.");
+
+    if (String(conversation.status).toUpperCase() !== "OPEN") {
+      fail(403, "This conversation is closed.");
+    }
+
+    const id = "PUBM-" + randomHex(10).toUpperCase();
+
+    await db.batch([
+      db.prepare(`
+        INSERT INTO wp_public_care_messages
+          (id, conversation_id, sender_id, sender_role, message, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(
+        id,
+        conversationId,
+        session.member_id,
+        session.role,
+        message,
+        now
+      ),
+
+      db.prepare(`
+        UPDATE wp_public_care_conversations
+        SET updated_at = ?
+        WHERE id = ?
+      `).bind(now, conversationId)
+    ]);
+
+    await audit(
+      db,
+      session,
+      "PUBLIC_CUSTOMER_CARE_REPLY",
+      { conversationId }
+    );
+
+    return {
+      success: true,
+      message: "Reply sent.",
+      messageId: id
+    };
+  }
+
+  let conversation;
+
+  if (session.role === "member") {
+    conversation = await getConversationForMember(
+      db,
+      conversationId,
+      session.member_id
+    );
+  } else {
+    requireStaff(session);
+
+    conversation = await db.prepare(`
+      SELECT *
+      FROM wp_customer_care_conversations
+      WHERE id = ?
+      LIMIT 1
+    `).bind(conversationId).first();
+
+    if (!conversation) fail(404, "Customer Care conversation not found.");
+  }
+
+  if (String(conversation.status).toUpperCase() !== "OPEN") {
+    fail(403, "This conversation is closed.");
+  }
+
+  const id = "CCM-" + randomHex(10).toUpperCase();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_customer_care_messages
+        (id, conversation_id, sender_id, sender_role, message, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(
+      id,
+      conversationId,
+      session.member_id,
+      session.role,
+      message,
+      now
+    ),
+
+    db.prepare(`
+      UPDATE wp_customer_care_conversations
+      SET updated_at = ?
+      WHERE id = ?
+    `).bind(now, conversationId)
+  ]);
+
+  await audit(
+    db,
+    session,
+    "CUSTOMER_CARE_MESSAGE_SENT",
+    { conversationId }
+  );
+
+  return {
+    success: true,
+    message: "Message sent.",
+    messageId: id
+  };
+}
+
+/* -------------------- CLOSE CUSTOMER CARE CONVERSATION -------------------- */
+
+async function closeCustomerCareConversation(db, session, conversationId) {
+  requireStaff(session);
+
+  const isPublic = String(conversationId).startsWith("PUB-");
+  const table = isPublic
+    ? "wp_public_care_conversations"
+    : "wp_customer_care_conversations";
+
+  const result = await db.prepare(`
+    UPDATE ${table}
+    SET status = 'CLOSED',
+        updated_at = ?
+    WHERE id = ?
+      AND status = 'OPEN'
+  `).bind(
+    new Date().toISOString(),
+    conversationId
+  ).run();
+
+  if (!result.meta || result.meta.changes === 0) {
+    fail(404, "Open conversation not found.");
+  }
+
+  await audit(
+    db,
+    session,
+    "CUSTOMER_CARE_CONVERSATION_CLOSED",
+    { conversationId }
+  );
+
+  return {
+    success: true,
+    message: "Conversation closed."
+  };
+}
+
+/* -------------------- MEMBER CALLBACK REQUEST -------------------- */
+
+async function createCallbackRequest(db, session, data) {
+  requireMember(session);
+
+  const phone = data.phone
+    ? normalizePhone(data.phone)
+    : session.phone;
+
+  const reason = clean(data.reason || data.message || "", 500);
+
+  if (!reason) {
+    fail(400, "Tell Customer Care why you need a callback.");
+  }
+
+  const id = "CALL-" + randomHex(8).toUpperCase();
+
+  await db.prepare(`
+    INSERT INTO wp_customer_care_callbacks
+      (id, member_id, phone, reason, status, created_at)
+    VALUES (?, ?, ?, ?, 'PENDING', ?)
+  `).bind(
+    id,
+    session.member_id,
+    phone,
+    reason,
+    new Date().toISOString()
+  ).run();
+
+  await audit(
+    db,
+    session,
+    "CUSTOMER_CARE_CALLBACK_REQUESTED",
+    { callbackId: id }
+  );
+
+  return {
+    success: true,
+    message: "Your callback request has been submitted."
+  };
+}
+
+/* -------------------- STAFF CALLBACK INBOX -------------------- */
+
+async function listCustomerCareCallbacks(db, session) {
+  requireStaff(session);
+
+  const result = await db.prepare(`
+    SELECT
+      c.*,
+      m.full_name,
+      m.phone AS member_phone
+    FROM wp_customer_care_callbacks c
+    LEFT JOIN wp_members m ON m.id = c.member_id
+    ORDER BY c.created_at DESC
+    LIMIT 200
+  `).all();
+
+  return result.results || [];
+}
+
+/* -------------------- STAFF MEMBER OVERSIGHT -------------------- */
+
+async function getAllMembers(db, session) {
+  requireStaff(session);
+
+  const result = await db.prepare(`
+    SELECT
+      m.id,
+      m.full_name,
+      m.phone,
+      m.status,
+      m.created_at,
+      COALESCE(w.available, 0) AS available,
+      COALESCE(w.savings, 0) AS savings,
+      COALESCE(w.locked, 0) AS locked
+    FROM wp_members m
+    LEFT JOIN wp_wallets w ON w.member_id = m.id
+    ORDER BY m.created_at DESC
+    LIMIT 1000
+  `).all();
+
+  return result.results || [];
+}
+
+/* -------------------- STAFF WORKFLOW OVERSIGHT -------------------- */
+
+async function getWorkflowOversight(db, session) {
+  requireStaff(session);
+
+  const [auditLogs, paymentRequests, recoveryRequests, callbacks] =
+    await Promise.all([
+      db.prepare(`
+        SELECT *
+        FROM wp_audit_logs
+        ORDER BY created_at DESC
+        LIMIT 200
+      `).all(),
+
+      db.prepare(`
+        SELECT *
+        FROM wp_payment_requests
+        ORDER BY created_at DESC
+        LIMIT 100
+      `).all(),
+
+      db.prepare(`
+        SELECT *
+        FROM wp_pin_recovery_requests
+        ORDER BY requested_at DESC
+        LIMIT 100
+      `).all(),
+
+      db.prepare(`
+        SELECT *
+        FROM wp_customer_care_callbacks
+        ORDER BY created_at DESC
+        LIMIT 100
+      `).all()
+    ]);
+
+  return {
+    auditLogs: (auditLogs.results || []).map(row => {
+      let details = {};
+      try {
+        details = JSON.parse(row.details || "{}");
+      } catch {
+        details = {};
+      }
+      return { ...row, details };
+    }),
+    paymentRequests: paymentRequests.results || [],
+    pinRecoveryRequests: recoveryRequests.results || [],
+    callbacks: callbacks.results || []
+  };
+}
+
+/* =========================================================
+   PRIVATE MEMBER-TO-MEMBER CHAT
+   ========================================================= */
+
+/* -------------------- ACTIVE MEMBER CHECK -------------------- */
+
+async function requireActiveChatMember(db, memberId) {
+  const member = await getMemberById(db, memberId);
+
+  if (!member ||
+      String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(403, "An active member account is required.");
+  }
+
+  return member;
+}
+
+/* -------------------- CREATE OR FIND PRIVATE CHAT -------------------- */
+
+async function createOrFindPrivateChat(db, session, data) {
+  requireMember(session);
+
+  const otherMemberId = clean(
+    data.memberId || data.member_id,
+    100
+  );
+
+  if (!otherMemberId || otherMemberId === session.member_id) {
+    fail(400, "Select another member to start a private chat.");
+  }
+
+  await requireActiveChatMember(db, session.member_id);
+  const otherMember = await requireActiveChatMember(db, otherMemberId);
+
+  const pair = [session.member_id, otherMemberId].sort();
+  const firstId = pair[0];
+  const secondId = pair[1];
+
+  let conversation = await db.prepare(`
+    SELECT *
+    FROM wp_chat_conversations
+    WHERE member_one_id = ?
+      AND member_two_id = ?
+    LIMIT 1
+  `).bind(firstId, secondId).first();
+
+  if (!conversation) {
+    const id = "CHAT-" + randomHex(10).toUpperCase();
+    const now = new Date().toISOString();
+
+    await db.prepare(`
+      INSERT OR IGNORE INTO wp_chat_conversations
+        (id, member_one_id, member_two_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(id, firstId, secondId, now, now).run();
+
+    conversation = await db.prepare(`
+      SELECT *
+      FROM wp_chat_conversations
+      WHERE member_one_id = ?
+        AND member_two_id = ?
+      LIMIT 1
+    `).bind(firstId, secondId).first();
+  }
+
+  return {
+    success: true,
+    conversationId: conversation.id,
+    member: {
+      id: otherMember.id,
+      displayName: "Member",
+      phone: otherMember.phone
+    }
+  };
+}
+
+/* -------------------- PRIVATE CHAT OWNERSHIP -------------------- */
+
+async function getPrivateChatForMember(db, conversationId, memberId) {
+  const conversation = await db.prepare(`
+    SELECT *
+    FROM wp_chat_conversations
+    WHERE id = ?
+    LIMIT 1
+  `).bind(conversationId).first();
+
+  if (!conversation) fail(404, "Private chat not found.");
+
+  if (
+    conversation.member_one_id !== memberId &&
+    conversation.member_two_id !== memberId
+  ) {
+    fail(403, "You cannot access this private chat.");
+  }
+
+  return conversation;
+}
+
+/* -------------------- LIST PRIVATE CHATS -------------------- */
+
+async function listPrivateChats(db, session) {
+  requireMember(session);
+
+  const result = await db.prepare(`
+    SELECT
+      c.id,
+      c.member_one_id,
+      c.member_two_id,
+      c.created_at,
+      c.updated_at,
+      CASE
+        WHEN c.member_one_id = ? THEN c.member_two_id
+        ELSE c.member_one_id
+      END AS other_member_id,
+      m.phone AS other_member_phone
+    FROM wp_chat_conversations c
+    LEFT JOIN wp_members m
+      ON m.id = CASE
+        WHEN c.member_one_id = ? THEN c.member_two_id
+        ELSE c.member_one_id
+      END
+    WHERE c.member_one_id = ?
+       OR c.member_two_id = ?
+    ORDER BY c.updated_at DESC
+    LIMIT 100
+  `).bind(
+    session.member_id,
+    session.member_id,
+    session.member_id,
+    session.member_id
+  ).all();
+
+  return (result.results || []).map(row => ({
+    ...row,
+    other_member_display: "Member"
+  }));
+}
+
+/* -------------------- PRIVATE CHAT MESSAGE HISTORY -------------------- */
+
+async function listPrivateChatMessages(db, session, conversationId) {
+  requireMember(session);
+
+  await getPrivateChatForMember(
+    db,
+    conversationId,
+    session.member_id
+  );
+
+  const result = await db.prepare(`
+    SELECT id, conversation_id, sender_id, message, created_at, read_at
+    FROM wp_chat_messages
+    WHERE conversation_id = ?
+    ORDER BY created_at ASC
+    LIMIT 500
+  `).bind(conversationId).all();
+
+  return result.results || [];
+}
+
+/* -------------------- SEND PRIVATE CHAT MESSAGE -------------------- */
+
+async function sendPrivateChatMessage(db, session, conversationId, data) {
+  requireMember(session);
+
+  const conversation = await getPrivateChatForMember(
+    db,
+    conversationId,
+    session.member_id
+  );
+
+  const message = clean(data.message, 4000);
+
+  if (!message) fail(400, "Enter a message.");
+
+  const id = "MSG-" + randomHex(10).toUpperCase();
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.prepare(`
+      INSERT INTO wp_chat_messages
+        (id, conversation_id, sender_id, message, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(
+      id,
+      conversationId,
+      session.member_id,
+      message,
+      now
+    ),
+
+    db.prepare(`
+      UPDATE wp_chat_conversations
+      SET updated_at = ?
+      WHERE id = ?
+    `).bind(now, conversation.id)
+  ]);
+
+  return {
+    success: true,
+    message: "Message sent.",
+    messageId: id
+  };
+}
+
+/* -------------------- MARK PRIVATE CHAT READ -------------------- */
+
+async function markPrivateChatRead(db, session, conversationId) {
+  requireMember(session);
+
+  await getPrivateChatForMember(
+    db,
+    conversationId,
+    session.member_id
+  );
+
+  const result = await db.prepare(`
+    UPDATE wp_chat_messages
+    SET read_at = ?
+    WHERE conversation_id = ?
+      AND sender_id != ?
+      AND read_at IS NULL
+  `).bind(
+    new Date().toISOString(),
+    conversationId,
+    session.member_id
+  ).run();
+
+  return {
+    success: true,
+    markedRead: result.meta?.changes || 0
+  };
+}
+
+/* =========================================================
+   END OF PART 3
+   PART 4 CONTAINS ROUTER, HEALTH CHECK, CORS,
+   ERROR HANDLING AND THE SINGLE WORKER EXPORT.
+   ========================================================= */
+/* =========================================================
+   WAKAÛNDŪ PAY NETWORK
+   PART 4 OF 4
+   CORE DATABASE TABLES, ROUTER, HEALTH CHECK,
+   CORS, ERROR HANDLING AND WORKER EXPORT
+   ========================================================= */
+
+
+/* =========================================================
+   A. CORE DATABASE TABLE CREATION
+   ========================================================= */
+
+async function ensureCoreTables(db) {
+  const statements = [
+
+    `CREATE TABLE IF NOT EXISTS wp_members (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      phone TEXT NOT NULL UNIQUE,
+      id_type TEXT,
+      id_number TEXT,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_customers (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      phone TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_auth_users (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL UNIQUE,
+      phone TEXT NOT NULL UNIQUE,
+      pin_salt TEXT NOT NULL,
+      pin_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_sessions (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_wallets (
+      wallet_id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL UNIQUE,
+      available REAL NOT NULL DEFAULT 0,
+      savings REAL NOT NULL DEFAULT 0,
+      locked REAL NOT NULL DEFAULT 0
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_transactions (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      transaction_type TEXT,
+      amount REAL NOT NULL DEFAULT 0,
+      reference TEXT,
+      description TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_payment_requests (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      request_type TEXT NOT NULL,
+      amount REAL NOT NULL,
+      reference TEXT,
+      description TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_chamas (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT,
+      created_by TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_chama_members (
+      id TEXT PRIMARY KEY,
+      chama_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'MEMBER',
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      joined_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_chama_contributions (
+      id TEXT PRIMARY KEY,
+      chama_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      contributor_member_id TEXT,
+      selected_member_id TEXT,
+      amount REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      description TEXT,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS idx_members_phone
+      ON wp_members(phone)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_sessions_token
+      ON wp_sessions(token_hash)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_sessions_member
+      ON wp_sessions(member_id)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_transactions_member
+      ON wp_transactions(member_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_payment_member
+      ON wp_payment_requests(member_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_chama_members_group
+      ON wp_chama_members(chama_id, status)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_chama_members_member
+      ON wp_chama_members(member_id, status)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_chama_contributions_group
+      ON wp_chama_contributions(chama_id, created_at)`
+  ];
+
+  for (const statement of statements) {
+    await db.prepare(statement).run();
+  }
+}
+
+
+/* =========================================================
+   B. LEGACY PIN HASH COMPATIBILITY
+   ========================================================= */
+
+/*
+ * Earlier accounts may have been created with 100,000
+ * PBKDF2 iterations. New accounts use the 210,000 setting
+ * declared in Part 1.
+ *
+ * This verifier supports both formats.
+ */
+
+async function verifyPin(pin, salt, expectedHash) {
+  const suppliedPin = String(pin ?? "");
+
+  async function derive(iterations) {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(suppliedPin),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: encoder.encode(String(salt)),
+        iterations,
+        hash: "SHA-256"
+      },
+      key,
+      256
+    );
+
+    return Array.from(new Uint8Array(bits))
+      .map(b => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  const currentHash = await derive(210000);
+
+  if (equal(currentHash, expectedHash)) return true;
+
+  const legacyHash = await derive(100000);
+
+  return equal(legacyHash, expectedHash);
+}
+
+
+/* =========================================================
+   C. STAFF LOGIN
+   ========================================================= */
+
+async function createStaffLogin(db, role, username, password, env) {
+  role = String(role || "").toLowerCase();
+
+  let expectedUsername;
+  let expectedPassword;
+
+  if (role === "ceo") {
+    expectedUsername = env.CEO_USERNAME;
+    expectedPassword = env.CEO_PASSWORD;
+  } else if (role === "md") {
+    expectedUsername = env.MD_USERNAME;
+    expectedPassword = env.MD_PASSWORD;
+  } else {
+    fail(400, "Invalid staff role.");
+  }
+
+  if (!expectedUsername || !expectedPassword) {
+    fail(503, "Staff login credentials have not been configured.");
+  }
+
+  if (
+    !equal(username, expectedUsername) ||
+    !equal(password, expectedPassword)
+  ) {
+    fail(401, "Incorrect staff username or password.");
+  }
+
+  const staffId = "STAFF:" + role;
+  const session = await createSession(db, staffId, role);
+
+  await audit(
+    db,
+    { member_id: staffId, role },
+    "STAFF_LOGIN",
+    {}
+  );
+
+  return {
+    success: true,
+    message: "Staff login successful.",
+    token: session.token,
+    expiresAt: session.expiresAt,
+    role,
+    displayName: role === "ceo" ? "CEO / Admin" : "Managing Director"
+  };
+}
+
+
+/* =========================================================
+   D. SESSION HELPERS
+   ========================================================= */
+
+async function requireSession(db, request) {
+  return authenticate(request, db);
+}
+
+async function getMemberProfile(db, session) {
+  if (session.role !== "member") {
+    return {
+      id: session.member_id,
+      displayName: session.role === "ceo"
+        ? "CEO / Admin"
+        : "Managing Director",
+      role: session.role
+    };
+  }
+
+  return {
+    id: session.member.id,
+    displayName: "Member",
+    phone: session.member.phone,
+    role: "member"
+  };
+}
+
+
+/* =========================================================
+   E. HEALTH CHECK
+   ========================================================= */
+
+async function healthCheck(db) {
+  const result = await db.prepare(
+    "SELECT 1 AS database_connected"
+  ).first();
+
+  if (!result || Number(result.database_connected) !== 1) {
+    fail(503, "Database connection failed.");
+  }
+
+  return {
+    success: true,
+    message: "Wakaûndū Pay API is running.",
+    database: "connected",
+    service: "Wakaûndū Pay Network",
+    timestamp: new Date().toISOString()
+  };
+}
+
+
+/* =========================================================
+   F. ROUTER
+   ========================================================= */
+
+async function handle(request, env) {
+  const db = env.DB;
+
+  if (!db) {
+    fail(503, "D1 database binding DB is not configured.");
+  }
+
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+
+  let data = {};
+
+  if (method === "POST") {
+    data = await readBody(request);
+  }
+
+  /* -------------------- HEALTH -------------------- */
+
+  if (
+    method === "GET" &&
+    ["/", "/api", "/api/health", "/health"].includes(path)
+  ) {
+    return healthCheck(db);
+  }
+
+  /* -------------------- PUBLIC REGISTRATION -------------------- */
+
+  if (method === "POST" && path === "/api/register") {
+    return registerMember(db, data);
+  }
+
+  /* -------------------- MEMBER LOGIN -------------------- */
+
+  if (
+    method === "POST" &&
+    ["/api/login", "/api/member/login"].includes(path)
+  ) {
+    return memberLogin(db, data);
+  }
+
+  /* -------------------- STAFF LOGIN -------------------- */
+
+  if (method === "POST" && path === "/api/staff/login") {
+    return createStaffLogin(
+      db,
+      data.role,
+      clean(data.username, 120),
+      String(data.password || ""),
+      env
+    );
+  }
+
+  /* =====================================================
+     PUBLIC PIN RECOVERY
+     These routes deliberately appear before authentication.
+     ===================================================== */
+
+  if (
+    method === "POST" &&
+    [
+      "/api/pin/recovery",
+      "/api/pin/recovery/request"
+    ].includes(path)
+  ) {
+    return createPinRecoveryRequest(db, data);
+  }
+
+  /* =====================================================
+     PUBLIC CUSTOMER CARE VISITOR CHAT
+     ===================================================== */
+
+  if (
+    method === "POST" &&
+    [
+      "/api/public/customer-care/conversations",
+      "/api/customer-care/public/conversations"
+    ].includes(path)
+  ) {
+    return createPublicCareConversation(db, data);
+  }
+
+  const publicCareMatch = path.match(
+    /^\/api\/public\/customer-care\/conversations\/([^/]+)\/messages$/
+  );
+
+  if (publicCareMatch && method === "GET") {
+    const token = getVisitorToken(request);
+
+    return listPublicCareMessages(
+      db,
+      publicCareMatch[1],
+      token
+    );
+  }
+
+  if (publicCareMatch && method === "POST") {
+    const token = getVisitorToken(request);
+
+    return sendPublicCareMessage(
+      db,
+      publicCareMatch[1],
+      token,
+      data
+    );
+  }
+
+  /* =====================================================
+     ALL REMAINING ROUTES REQUIRE A VALID SESSION
+     ===================================================== */
+
+  const session = await requireSession(db, request);
+
+  /* -------------------- LOGOUT -------------------- */
+
+  if (
+    method === "POST" &&
+    ["/api/logout", "/api/member/logout"].includes(path)
+  ) {
+    await db.prepare(`
+      DELETE FROM wp_sessions
+      WHERE id = ?
+    `).bind(session.id).run();
+
+    await audit(db, session, "LOGOUT", {});
+
+    return {
+      success: true,
+      message: "You have been signed out."
+    };
+  }
+
+  /* -------------------- CURRENT USER -------------------- */
+
+  if (method === "GET" && path === "/api/me") {
+    return {
+      success: true,
+      member: await getMemberProfile(db, session),
+      role: session.role
+    };
+  }
+
+  /* -------------------- WALLET -------------------- */
+
+  if (
+    method === "GET" &&
+    ["/api/wallet", "/api/member/wallet"].includes(path)
+  ) {
+    requireMember(session);
+
+    return {
+      success: true,
+      wallet: await getMemberWallet(db, session.member_id)
+    };
+  }
+
+  /* -------------------- TRANSACTION HISTORY -------------------- */
+
+  if (
+    method === "GET" &&
+    [
+      "/api/transactions",
+      "/api/member/transactions"
+    ].includes(path)
+  ) {
+    requireMember(session);
+
+    return {
+      success: true,
+      transactions: await getMemberTransactions(
+        db,
+        session.member_id
+      )
+    };
+  }
+
+  /* -------------------- DEPOSIT REQUEST -------------------- */
+
+  if (
+    method === "POST" &&
+    ["/api/deposit", "/api/deposits"].includes(path)
+  ) {
+    return createPaymentRequest(db, session, data, "DEPOSIT");
+  }
+
+  /* -------------------- WITHDRAWAL REQUEST -------------------- */
+
+  if (
+    method === "POST" &&
+    ["/api/withdraw", "/api/withdrawals"].includes(path)
+  ) {
+    return createPaymentRequest(db, session, data, "WITHDRAWAL");
+  }
+
+  /* -------------------- GENERAL PAYMENT REQUEST -------------------- */
+
+  if (method === "POST" && path === "/api/payment-request") {
+    return createPaymentRequest(
+      db,
+      session,
+      data,
+      data.requestType || data.type || "PAYMENT"
+    );
+  }
+
+  /* -------------------- STAFF MONITORING -------------------- */
+
+  if (
+    method === "GET" &&
+    [
+      "/api/monitoring",
+      "/api/admin/monitoring",
+      "/api/staff/monitoring"
+    ].includes(path)
+  ) {
+    return getMonitoring(db, session);
+  }
+
+  /* -------------------- STAFF PAYMENT REQUEST LIST -------------------- */
+
+  if (
+    method === "GET" &&
+    [
+      "/api/admin/payment-requests",
+      "/api/staff/payment-requests"
+    ].includes(path)
+  ) {
+    requireStaff(session);
+
+    const result = await db.prepare(`
+      SELECT p.*, m.full_name, m.phone
+      FROM wp_payment_requests p
+      LEFT JOIN wp_members m ON m.id = p.member_id
+      ORDER BY p.created_at DESC
+      LIMIT 200
+    `).all();
+
+    return {
+      success: true,
+      requests: result.results || []
+    };
+  }
+
+  /* -------------------- STAFF PAYMENT DECISION -------------------- */
+
+  if (
+    method === "POST" &&
+    [
+      "/api/admin/payment-decision",
+      "/api/staff/payment-decision"
+    ].includes(path)
+  ) {
+    return decidePaymentRequest(db, session, data);
+  }
+
+  /* =====================================================
+     CHAMA ROUTES
+     ===================================================== */
+
+  if (
+    method === "GET" &&
+    ["/api/chamas", "/api/chama"].includes(path)
+  ) {
+    return {
+      success: true,
+      chamas: await listChamaGroups(db, session)
+    };
+  }
+
+  if (
+    method === "POST" &&
+    ["/api/chamas", "/api/chama/create"].includes(path)
+  ) {
+    return createChamaGroup(db, session, data);
+  }
+
+  if (
+    method === "POST" &&
+    [
+      "/api/chama/join",
+      "/api/chamas/join"
+    ].includes(path)
+  ) {
+    return requestChamaMembership(db, session, data);
+  }
+
+  if (
+    method === "GET" &&
+    path === "/api/chama/members"
+  ) {
+    const chamaId = clean(
+      url.searchParams.get("chamaId") ||
+      url.searchParams.get("chama_id"),
+      100
+    );
+
+    return {
+      success: true,
+      members: await listChamaMembers(
+        db,
+        session,
+        chamaId
+      )
+    };
+  }
+
+  if (
+    method === "POST" &&
+    [
+      "/api/chama/membership-decision",
+      "/api/chamas/membership-decision"
+    ].includes(path)
+  ) {
+    return decideChamaMembership(db, session, data);
+  }
+
+  if (
+    method === "POST" &&
+    [
+      "/api/chama/contribute",
+      "/api/chamas/contribute"
+    ].includes(path)
+  ) {
+    return createChamaContribution(db, session, data);
+  }
+
+  if (
+    method === "GET" &&
+    path === "/api/chama/contributions"
+  ) {
+    const chamaId = clean(
+      url.searchParams.get("chamaId") ||
+      url.searchParams.get("chama_id") ||
+      "",
+      100
+    );
+
+    return {
+      success: true,
+      contributions: await listChamaContributions(
+        db,
+        session,
+        chamaId
+      )
+    };
+  }
+
+  /* -------------------- CHANGE MEMBER PIN -------------------- */
+
+  if (
+    method === "POST" &&
+    [
+      "/api/member/change-pin",
+      "/api/change-pin"
+    ].includes(path)
+  ) {
+    return changeMemberPin(db, session, data);
+  }
+
+  /* -------------------- STAFF PIN RECOVERY INBOX -------------------- */
+
+  if (
+    method === "GET" &&
+    [
+      "/api/admin/pin-recovery",
+      "/api/staff/pin-recovery",
+      "/api/pin/recovery/requests"
+    ].includes(path)
+  ) {
+    return {
+      success: true,
+      requests: await listPinRecoveryRequests(db, session)
+    };
+  }
+
+  if (
+    method === "POST" &&
+    [
+      "/api/admin/pin-recovery/decision",
+      "/api/staff/pin-recovery/decision",
+      "/api/pin/recovery/decision"
+    ].includes(path)
+  ) {
+    return decidePinRecovery(db, session, data);
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/pin/recovery/complete"
+  ) {
+    requireMember(session);
+    return completePinRecovery(db, session, data);
+  }
+
+  /* =====================================================
+     CUSTOMER CARE — MEMBER AND STAFF
+     ===================================================== */
+
+  if (
+    method === "GET" &&
+    [
+      "/api/customer-care/conversations",
+      "/api/staff/customer-care/conversations"
+    ].includes(path)
+  ) {
+    const staffView =
+      path.startsWith("/api/staff/") ||
+      url.searchParams.get("staff") === "1";
+
+    return {
+      success: true,
+      conversations: await listCustomerCareConversations(
+        db,
+        session,
+        staffView
+      )
+    };
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/customer-care/conversations"
+  ) {
+    return createCustomerCareConversation(
+      db,
+      session,
+      data
+    );
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/customer-care/callback"
+  ) {
+    return createCallbackRequest(db, session, data);
+  }
+
+  if (
+    method === "GET" &&
+    [
+      "/api/staff/customer-care/callbacks",
+      "/api/admin/customer-care/callbacks"
+    ].includes(path)
+  ) {
+    return {
+      success: true,
+      callbacks: await listCustomerCareCallbacks(db, session)
+    };
+  }
+
+  const careMatch = path.match(
+    /^\/api\/(?:staff\/)?customer-care\/conversations\/([^/]+)\/(messages|assistant|close)$/
+  );
+
+  if (careMatch) {
+    const conversationId = careMatch[1];
+    const action = careMatch[2];
+
+    if (action === "messages" && method === "GET") {
+      return {
+        success: true,
+        messages: await listConversationMessages(
+          db,
+          session,
+          conversationId
+        )
+      };
+    }
+
+    if (action === "messages" && method === "POST") {
+      return sendCustomerCareMessage(
+        db,
+        session,
+        conversationId,
+        data
+      );
+    }
+
+    if (action === "close" && method === "POST") {
+      return closeCustomerCareConversation(
+        db,
+        session,
+        conversationId
+      );
+    }
+
+    if (action === "assistant" && method === "POST") {
+      fail(
+        503,
+        "Customer Care assistant is not configured. Please message the support team."
+      );
+    }
+  }
+
+  /* =====================================================
+     MEMBER OVERSIGHT AND MANAGEMENT
+     ===================================================== */
+
+  if (
+    method === "GET" &&
+    [
+      "/api/admin/members",
+      "/api/members",
+      "/api/staff/members"
+    ].includes(path)
+  ) {
+    return {
+      success: true,
+      members: await getAllMembers(db, session)
+    };
+  }
+
+  if (
+    method === "GET" &&
+    [
+      "/api/admin/workflows",
+      "/api/staff/workflows",
+      "/api/workflows/oversight"
+    ].includes(path)
+  ) {
+    return {
+      success: true,
+      oversight: await getWorkflowOversight(db, session)
+    };
+  }
+
+  /* =====================================================
+     PRIVATE MEMBER-TO-MEMBER CHAT
+     ===================================================== */
+
+  if (
+    method === "POST" &&
+    [
+      "/api/chat/conversations",
+      "/api/private-chat/conversations"
+    ].includes(path)
+  ) {
+    return createOrFindPrivateChat(db, session, data);
+  }
+
+  if (
+    method === "GET" &&
+    [
+      "/api/chat/conversations",
+      "/api/private-chat/conversations"
+    ].includes(path)
+  ) {
+    return {
+      success: true,
+      conversations: await listPrivateChats(db, session)
+    };
+  }
+
+  const privateChatMatch = path.match(
+    /^\/api\/(?:chat|private-chat)\/conversations\/([^/]+)\/(messages|read)$/
+  );
+
+  if (privateChatMatch) {
+    const conversationId = privateChatMatch[1];
+    const action = privateChatMatch[2];
+
+    if (action === "messages" && method === "GET") {
+      return {
+        success: true,
+        messages: await listPrivateChatMessages(
+          db,
+          session,
+          conversationId
+        )
+      };
+    }
+
+    if (action === "messages" && method === "POST") {
+      return sendPrivateChatMessage(
+        db,
+        session,
+        conversationId,
+        data
+      );
+    }
+
+    if (action === "read" && method === "POST") {
+      return markPrivateChatRead(
+        db,
+        session,
+        conversationId
+      );
+    }
+  }
+
+  /* -------------------- UNKNOWN ROUTE -------------------- */
+
+  fail(404, "API endpoint not found.");
+}
+
+
+/* =========================================================
+   G. CORS, ERRORS AND WORKER EXPORT
+   ========================================================= */
+
+const ALLOWED_ORIGIN = "https://wakamundu.github.io";
+
+function workerJson(data, status = 200, origin = ALLOWED_ORIGIN) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, X-Visitor-Token",
+      "Vary": "Origin"
+    }
+  });
+}
+
+function corsPreflight() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, X-Visitor-Token",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin"
+    }
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin");
+
+    if (origin && origin !== ALLOWED_ORIGIN) {
+      return workerJson(
+        {
+          success: false,
+          message: "Origin not allowed."
+        },
+        403
+      );
+    }
+
+    if (request.method === "OPTIONS") {
+      return corsPreflight();
+    }
+
+    try {
+      if (!env.DB) {
+        fail(503, "D1 database binding DB is missing.");
+      }
+
+      /*
+       * Create core tables first, then the additional tables.
+       * Existing records are not deleted by these statements.
+       */
+
+      await ensureCoreTables(env.DB);
+      await ensureExtraTables(env.DB);
+
+      const result = await handle(request, env);
+
+      return workerJson(
+        result,
+        200,
+        ALLOWED_ORIGIN
+      );
+
+    } catch (error) {
+      const status =
+        error instanceof HttpError
+          ? error.status
+          : 500;
+
+      const message =
+        error instanceof HttpError
+          ? error.message
+          : "An unexpected server error occurred.";
+
+      if (!(error instanceof HttpError)) {
+        console.error("Wakaûndū Pay Worker error:", error);
+      }
+
+      return workerJson(
+        {
+          success: false,
+          message
+        },
+        status,
+        ALLOWED_ORIGIN
+      );
+    }
+  }
+};
+
+/* =========================================================
+   END OF WAKAÛNDŪ PAY NETWORK WORKER
+   ========================================================= */
