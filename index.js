@@ -2381,258 +2381,6 @@ async function markPrivateChatRead(db, session, conversationId) {
    ========================================================= */
 
 /* =========================================================
-   WAKAÛNDŪ PAY — ONE-STOP SOCIAL SYSTEM
-   SECTION 1: DATABASE TABLES AND SECURITY HELPERS
-   ========================================================= */
-
-async function ensureSocialTables(db) {
-  const statements = [
-
-    `CREATE TABLE IF NOT EXISTS wp_social_groups (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      description TEXT DEFAULT '',
-      owner_id TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_group_members (
-      id TEXT PRIMARY KEY,
-      group_id TEXT NOT NULL,
-      member_id TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'member',
-      joined_at TEXT NOT NULL,
-      UNIQUE(group_id, member_id)
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_group_messages (
-      id TEXT PRIMARY KEY,
-      group_id TEXT NOT NULL,
-      sender_id TEXT NOT NULL,
-      message TEXT DEFAULT '',
-      media_id TEXT,
-      created_at TEXT NOT NULL
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_posts (
-      id TEXT PRIMARY KEY,
-      member_id TEXT NOT NULL,
-      content TEXT NOT NULL,
-      media_id TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_comments (
-      id TEXT PRIMARY KEY,
-      post_id TEXT NOT NULL,
-      member_id TEXT NOT NULL,
-      comment TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_reactions (
-      id TEXT PRIMARY KEY,
-      post_id TEXT NOT NULL,
-      member_id TEXT NOT NULL,
-      reaction TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      UNIQUE(post_id, member_id)
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_media (
-      id TEXT PRIMARY KEY,
-      member_id TEXT NOT NULL,
-      object_key TEXT NOT NULL UNIQUE,
-      content_type TEXT NOT NULL,
-      file_size INTEGER NOT NULL,
-      media_type TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_call_signals (
-      id TEXT PRIMARY KEY,
-      call_id TEXT NOT NULL,
-      sender_id TEXT NOT NULL,
-      receiver_id TEXT NOT NULL,
-      signal_type TEXT NOT NULL,
-      signal_data TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      read_at TEXT
-    )`,
-
-    `CREATE TABLE IF NOT EXISTS wp_social_notifications (
-      id TEXT PRIMARY KEY,
-      member_id TEXT NOT NULL,
-      actor_id TEXT,
-      notification_type TEXT NOT NULL,
-      reference_id TEXT,
-      message TEXT NOT NULL,
-      is_read INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
-    )`,
-
-    `CREATE INDEX IF NOT EXISTS idx_social_group_members_member
-      ON wp_social_group_members(member_id)`,
-
-    `CREATE INDEX IF NOT EXISTS idx_social_group_messages_group
-      ON wp_social_group_messages(group_id, created_at)`,
-
-    `CREATE INDEX IF NOT EXISTS idx_social_posts_created
-      ON wp_social_posts(created_at)`,
-
-    `CREATE INDEX IF NOT EXISTS idx_social_comments_post
-      ON wp_social_comments(post_id, created_at)`,
-
-    `CREATE INDEX IF NOT EXISTS idx_social_notifications_member
-      ON wp_social_notifications(member_id, is_read, created_at)`,
-
-    `CREATE INDEX IF NOT EXISTS idx_social_calls_receiver
-      ON wp_social_call_signals(receiver_id, read_at, created_at)`
-
-  ];
-
-  for (const sql of statements) {
-    await db.prepare(sql).run();
-  }
-}
-
-/* -------------------- SOCIAL SECURITY -------------------- */
-
-function requireSocialMember(session) {
-  if (!session || session.role !== "member" || !session.member_id) {
-    fail(403, "This feature is available to registered members only.");
-  }
-}
-
-async function requireSocialGroupMember(db, groupId, memberId) {
-  const membership = await db.prepare(`
-    SELECT group_id, member_id, role
-    FROM wp_social_group_members
-    WHERE group_id = ?
-      AND member_id = ?
-    LIMIT 1
-  `).bind(groupId, memberId).first();
-
-  if (!membership) {
-    fail(403, "You are not a member of this group.");
-  }
-
-  return membership;
-}
-
-async function requireSocialGroupAdmin(db, groupId, memberId) {
-  const membership = await requireSocialGroupMember(
-    db, groupId, memberId
-  );
-
-  if (!["owner", "admin"].includes(membership.role)) {
-    fail(403, "Only the group owner or an administrator can do this.");
-  }
-
-  return membership;
-}
-
-async function requireSocialPost(db, postId) {
-  const post = await db.prepare(`
-    SELECT id, member_id, content, media_id, created_at
-    FROM wp_social_posts
-    WHERE id = ?
-    LIMIT 1
-  `).bind(postId).first();
-
-  if (!post) fail(404, "Social post not found.");
-  return post;
-}
-
-/* -------------------- SOCIAL NOTIFICATIONS -------------------- */
-
-async function createSocialNotification(
-  db,
-  memberId,
-  actorId,
-  type,
-  referenceId,
-  message
-) {
-  if (!memberId || memberId === actorId) return;
-
-  await db.prepare(`
-    INSERT INTO wp_social_notifications (
-      id, member_id, actor_id, notification_type,
-      reference_id, message, is_read, created_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-  `).bind(
-    crypto.randomUUID(),
-    memberId,
-    actorId || null,
-    clean(type, 50),
-    referenceId || null,
-    clean(message, 300),
-    new Date().toISOString()
-  ).run();
-}
-
-/* -------------------- MEDIA ACCESS SECURITY -------------------- */
-
-function validateSocialMediaType(contentType) {
-  const allowed = [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "video/mp4",
-    "video/webm",
-    "audio/webm",
-    "audio/ogg",
-    "audio/mpeg",
-    "audio/mp4",
-    "audio/wav"
-  ];
-
-  const type = String(contentType || "")
-    .toLowerCase()
-    .split(";")[0]
-    .trim();
-
-  if (!allowed.includes(type)) {
-    fail(415, "This media format is not supported.");
-  }
-
-  return type;
-}
-
-function socialMediaCategory(contentType) {
-  if (contentType.startsWith("image/")) return "image";
-  if (contentType.startsWith("video/")) return "video";
-  if (contentType.startsWith("audio/")) return "audio";
-  fail(415, "Unsupported media category.");
-}
-
-/* -------------------- MEMBER PROFILE CHECK -------------------- */
-
-async function requireExistingSocialMember(db, memberId) {
-  const member = await db.prepare(`
-    SELECT id, full_name, phone, status
-    FROM wp_members
-    WHERE id = ?
-    LIMIT 1
-  `).bind(memberId).first();
-
-  if (!member || String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
-    fail(404, "Active member account not found.");
-  }
-
-  return member;
-}
-
-/* =========================================================
-   END SECTION 1
-   ========================================================= */
-
-/* =========================================================
    WAKAÛNDŪ PAY NETWORK
    PART 4 OF 4
    CORE DATABASE TABLES, ROUTER, HEALTH CHECK,
@@ -2909,7 +2657,1036 @@ async function healthCheck(db) {
     timestamp: new Date().toISOString()
   };
 }
+/* =========================================================
+   WAKAÛNDŪ PAY — ONE-STOP SOCIAL SYSTEM
+   SECTION 1: DATABASE TABLES AND SECURITY HELPERS
+   ========================================================= */
 
+async function ensureSocialTables(db) {
+  const statements = [
+
+    `CREATE TABLE IF NOT EXISTS wp_social_groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      owner_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_group_members (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member',
+      joined_at TEXT NOT NULL,
+      UNIQUE(group_id, member_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_group_messages (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      message TEXT DEFAULT '',
+      media_id TEXT,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_posts (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      media_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_comments (
+      id TEXT PRIMARY KEY,
+      post_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      comment TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_reactions (
+      id TEXT PRIMARY KEY,
+      post_id TEXT NOT NULL,
+      member_id TEXT NOT NULL,
+      reaction TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(post_id, member_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_media (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      object_key TEXT NOT NULL UNIQUE,
+      content_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      media_type TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_call_signals (
+      id TEXT PRIMARY KEY,
+      call_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      receiver_id TEXT NOT NULL,
+      signal_type TEXT NOT NULL,
+      signal_data TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      read_at TEXT
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_notifications (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      actor_id TEXT,
+      notification_type TEXT NOT NULL,
+      reference_id TEXT,
+      message TEXT NOT NULL,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_group_members_member
+      ON wp_social_group_members(member_id)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_group_messages_group
+      ON wp_social_group_messages(group_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_posts_created
+      ON wp_social_posts(created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_comments_post
+      ON wp_social_comments(post_id, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_notifications_member
+      ON wp_social_notifications(member_id, is_read, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_calls_receiver
+      ON wp_social_call_signals(receiver_id, read_at, created_at)`
+
+  ];
+
+  for (const sql of statements) {
+    await db.prepare(sql).run();
+  }
+}
+
+/* -------------------- SOCIAL SECURITY -------------------- */
+
+function requireSocialMember(session) {
+  if (!session || session.role !== "member" || !session.member_id) {
+    fail(403, "This feature is available to registered members only.");
+  }
+}
+
+async function requireSocialGroupMember(db, groupId, memberId) {
+  const membership = await db.prepare(`
+    SELECT group_id, member_id, role
+    FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id = ?
+    LIMIT 1
+  `).bind(groupId, memberId).first();
+
+  if (!membership) {
+    fail(403, "You are not a member of this group.");
+  }
+
+  return membership;
+}
+
+async function requireSocialGroupAdmin(db, groupId, memberId) {
+  const membership = await requireSocialGroupMember(
+    db, groupId, memberId
+  );
+
+  if (!["owner", "admin"].includes(membership.role)) {
+    fail(403, "Only the group owner or an administrator can do this.");
+  }
+
+  return membership;
+}
+
+async function requireSocialPost(db, postId) {
+  const post = await db.prepare(`
+    SELECT id, member_id, content, media_id, created_at
+    FROM wp_social_posts
+    WHERE id = ?
+    LIMIT 1
+  `).bind(postId).first();
+
+  if (!post) fail(404, "Social post not found.");
+  return post;
+}
+
+/* -------------------- SOCIAL NOTIFICATIONS -------------------- */
+
+async function createSocialNotification(
+  db,
+  memberId,
+  actorId,
+  type,
+  referenceId,
+  message
+) {
+  if (!memberId || memberId === actorId) return;
+
+  await db.prepare(`
+    INSERT INTO wp_social_notifications (
+      id, member_id, actor_id, notification_type,
+      reference_id, message, is_read, created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+  `).bind(
+    crypto.randomUUID(),
+    memberId,
+    actorId || null,
+    clean(type, 50),
+    referenceId || null,
+    clean(message, 300),
+    new Date().toISOString()
+  ).run();
+}
+
+/* -------------------- MEDIA ACCESS SECURITY -------------------- */
+
+function validateSocialMediaType(contentType) {
+  const allowed = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "video/mp4",
+    "video/webm",
+    "audio/webm",
+    "audio/ogg",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/wav"
+  ];
+
+  const type = String(contentType || "")
+    .toLowerCase()
+    .split(";")[0]
+    .trim();
+
+  if (!allowed.includes(type)) {
+    fail(415, "This media format is not supported.");
+  }
+
+  return type;
+}
+
+function socialMediaCategory(contentType) {
+  if (contentType.startsWith("image/")) return "image";
+  if (contentType.startsWith("video/")) return "video";
+  if (contentType.startsWith("audio/")) return "audio";
+  fail(415, "Unsupported media category.");
+}
+
+/* -------------------- MEMBER PROFILE CHECK -------------------- */
+
+async function requireExistingSocialMember(db, memberId) {
+  const member = await db.prepare(`
+    SELECT id, full_name, phone, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!member || String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(404, "Active member account not found.");
+  }
+
+  return member;
+}
+
+/* =========================================================
+   END SECTION 1
+   ========================================================= */
+
+/* =========================================================
+   PART 2 — GROUP CHAT, MEMBERSHIP AND SOCIAL FEED
+   ========================================================= */
+
+/* ---------- COMMON HELPERS ---------- */
+
+function socialText(value, maxLength = 5000) {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+}
+
+function socialId() {
+  return crypto.randomUUID();
+}
+
+async function socialMemberId(session) {
+  if (!session || session.role !== "member" || !session.member_id) {
+    throw new Error("A valid member login is required.");
+  }
+
+  return String(session.member_id);
+}
+
+async function socialGetGroup(db, groupId) {
+  return await db.prepare(`
+    SELECT *
+    FROM wp_social_groups
+    WHERE id = ?
+    LIMIT 1
+  `).bind(groupId).first();
+}
+
+async function socialGetPost(db, postId) {
+  return await db.prepare(`
+    SELECT *
+    FROM wp_social_posts
+    WHERE id = ?
+    LIMIT 1
+  `).bind(postId).first();
+}
+
+async function socialIsGroupMember(db, groupId, memberId) {
+  const row = await db.prepare(`
+    SELECT member_id
+    FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id = ?
+    LIMIT 1
+  `).bind(groupId, memberId).first();
+
+  return !!row;
+}
+
+async function socialIsGroupAdmin(db, groupId, memberId) {
+  const row = await db.prepare(`
+    SELECT role
+    FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id = ?
+      AND role IN ('owner', 'admin')
+    LIMIT 1
+  `).bind(groupId, memberId).first();
+
+  return !!row;
+}
+
+async function socialNotify(db, memberId, type, title, message, referenceId = null) {
+  if (!memberId) return;
+
+  await db.prepare(`
+    INSERT INTO wp_social_notifications
+      (id, member_id, type, title, message, reference_id, is_read, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 0, datetime('now'))
+  `).bind(
+    socialId(),
+    String(memberId),
+    socialText(type, 40),
+    socialText(title, 150),
+    socialText(message, 500),
+    referenceId ? String(referenceId) : null
+  ).run();
+}
+
+
+/* =========================================================
+   GROUP CHAT
+   ========================================================= */
+
+/* CREATE GROUP */
+
+async function socialCreateGroup(db, session, body) {
+  const memberId = await socialMemberId(session);
+
+  const name = socialText(body.name, 80);
+  const description = socialText(body.description, 500);
+
+  if (name.length < 3) {
+    throw new Error("Group name must contain at least 3 characters.");
+  }
+
+  await requireExistingSocialMember(db, memberId);
+
+  const groupId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_groups
+      (id, name, description, created_by, created_at)
+    VALUES (?, ?, ?, ?, datetime('now'))
+  `).bind(
+    groupId,
+    name,
+    description,
+    memberId
+  ).run();
+
+  await db.prepare(`
+    INSERT INTO wp_social_group_members
+      (group_id, member_id, role, joined_at)
+    VALUES (?, ?, 'owner', datetime('now'))
+  `).bind(groupId, memberId).run();
+
+  return {
+    success: true,
+    group: {
+      id: groupId,
+      name,
+      description,
+      created_by: memberId
+    }
+  };
+}
+
+
+/* LIST GROUPS FOR LOGGED-IN MEMBER */
+
+async function socialListGroups(db, session) {
+  const memberId = await socialMemberId(session);
+
+  const result = await db.prepare(`
+    SELECT
+      g.id,
+      g.name,
+      g.description,
+      g.created_by,
+      g.created_at,
+      gm.role,
+      (
+        SELECT COUNT(*)
+        FROM wp_social_group_members x
+        WHERE x.group_id = g.id
+      ) AS member_count
+    FROM wp_social_groups g
+    INNER JOIN wp_social_group_members gm
+      ON gm.group_id = g.id
+    WHERE gm.member_id = ?
+    ORDER BY g.created_at DESC
+    LIMIT 100
+  `).bind(memberId).all();
+
+  return {
+    success: true,
+    groups: result.results || []
+  };
+}
+
+
+/* ADD A MEMBER TO A GROUP */
+
+async function socialAddGroupMember(db, session, groupId, body) {
+  const actorId = await socialMemberId(session);
+  const newMemberId = socialText(body.member_id, 100);
+
+  if (!newMemberId) {
+    throw new Error("The member ID is required.");
+  }
+
+  const group = await socialGetGroup(db, groupId);
+
+  if (!group) {
+    throw new Error("Group not found.");
+  }
+
+  if (!(await socialIsGroupAdmin(db, groupId, actorId))) {
+    throw new Error("Only the group owner or an administrator can add members.");
+  }
+
+  await requireExistingSocialMember(db, newMemberId);
+
+  const existing = await socialIsGroupMember(db, groupId, newMemberId);
+
+  if (existing) {
+    throw new Error("This member is already in the group.");
+  }
+
+  await db.prepare(`
+    INSERT INTO wp_social_group_members
+      (group_id, member_id, role, joined_at)
+    VALUES (?, ?, 'member', datetime('now'))
+  `).bind(groupId, newMemberId).run();
+
+  await socialNotify(
+    db,
+    newMemberId,
+    "group_added",
+    "Added to a group",
+    "You have been added to the group: " + group.name,
+    groupId
+  );
+
+  return {
+    success: true,
+    message: "Member added to group."
+  };
+}
+
+
+/* REMOVE A MEMBER FROM A GROUP */
+
+async function socialRemoveGroupMember(db, session, groupId, targetMemberId) {
+  const actorId = await socialMemberId(session);
+
+  const targetId = socialText(targetMemberId, 100);
+
+  if (!targetId) {
+    throw new Error("Member ID is required.");
+  }
+
+  const group = await socialGetGroup(db, groupId);
+
+  if (!group) {
+    throw new Error("Group not found.");
+  }
+
+  const actorIsAdmin = await socialIsGroupAdmin(db, groupId, actorId);
+
+  if (!actorIsAdmin && actorId !== targetId) {
+    throw new Error("You cannot remove another member.");
+  }
+
+  const target = await db.prepare(`
+    SELECT role
+    FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id = ?
+    LIMIT 1
+  `).bind(groupId, targetId).first();
+
+  if (!target) {
+    throw new Error("Member is not in this group.");
+  }
+
+  if (target.role === "owner") {
+    throw new Error("The group owner cannot leave or be removed using this action.");
+  }
+
+  await db.prepare(`
+    DELETE FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id = ?
+  `).bind(groupId, targetId).run();
+
+  return {
+    success: true,
+    message: "Member removed from group."
+  };
+}
+
+
+/* LIST GROUP MEMBERS */
+
+async function socialListGroupMembers(db, session, groupId) {
+  const memberId = await socialMemberId(session);
+
+  if (!(await socialIsGroupMember(db, groupId, memberId))) {
+    throw new Error("You are not a member of this group.");
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      m.id,
+      m.full_name,
+      m.phone,
+      gm.role,
+      gm.joined_at
+    FROM wp_social_group_members gm
+    INNER JOIN wp_members m
+      ON m.id = gm.member_id
+    WHERE gm.group_id = ?
+    ORDER BY
+      CASE gm.role
+        WHEN 'owner' THEN 1
+        WHEN 'admin' THEN 2
+        ELSE 3
+      END,
+      gm.joined_at ASC
+    LIMIT 300
+  `).bind(groupId).all();
+
+  return {
+    success: true,
+    members: result.results || []
+  };
+}
+
+
+/* SEND GROUP MESSAGE */
+
+async function socialSendGroupMessage(db, session, groupId, body) {
+  const memberId = await socialMemberId(session);
+
+  if (!(await socialIsGroupMember(db, groupId, memberId))) {
+    throw new Error("You are not allowed to send messages in this group.");
+  }
+
+  const message = socialText(body.message, 5000);
+  const mediaId = body.media_id
+    ? socialText(body.media_id, 100)
+    : null;
+
+  if (!message && !mediaId) {
+    throw new Error("Write a message or attach media.");
+  }
+
+  if (mediaId) {
+    const media = await db.prepare(`
+      SELECT id, member_id
+      FROM wp_social_media
+      WHERE id = ?
+      LIMIT 1
+    `).bind(mediaId).first();
+
+    if (!media || String(media.member_id) !== memberId) {
+      throw new Error("The attached media is invalid or does not belong to you.");
+    }
+  }
+
+  const messageId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_group_messages
+      (id, group_id, sender_id, body, media_id, created_at)
+    VALUES (?, ?, ?, ?, ?, datetime('now'))
+  `).bind(
+    messageId,
+    groupId,
+    memberId,
+    message,
+    mediaId
+  ).run();
+
+  const recipients = await db.prepare(`
+    SELECT member_id
+    FROM wp_social_group_members
+    WHERE group_id = ?
+      AND member_id != ?
+  `).bind(groupId, memberId).all();
+
+  for (const recipient of (recipients.results || [])) {
+    await socialNotify(
+      db,
+      recipient.member_id,
+      "group_message",
+      "New group message",
+      message ? message.slice(0, 180) : "A media attachment was shared.",
+      groupId
+    );
+  }
+
+  return {
+    success: true,
+    message_id: messageId
+  };
+}
+
+
+/* READ GROUP MESSAGES */
+
+async function socialListGroupMessages(db, session, groupId, url) {
+  const memberId = await socialMemberId(session);
+
+  if (!(await socialIsGroupMember(db, groupId, memberId))) {
+    throw new Error("You are not allowed to view this group's messages.");
+  }
+
+  const limitValue = Number(url.searchParams.get("limit") || 50);
+  const limit = Math.max(1, Math.min(100, limitValue || 50));
+
+  const before = url.searchParams.get("before");
+
+  let result;
+
+  if (before) {
+    result = await db.prepare(`
+      SELECT
+        id,
+        group_id,
+        sender_id,
+        body,
+        media_id,
+        created_at
+      FROM wp_social_group_messages
+      WHERE group_id = ?
+        AND created_at < ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `).bind(groupId, before, limit).all();
+  } else {
+    result = await db.prepare(`
+      SELECT
+        id,
+        group_id,
+        sender_id,
+        body,
+        media_id,
+        created_at
+      FROM wp_social_group_messages
+      WHERE group_id = ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `).bind(groupId, limit).all();
+  }
+
+  return {
+    success: true,
+    messages: (result.results || []).reverse()
+  };
+}
+
+
+/* =========================================================
+   SOCIAL FEED
+   ========================================================= */
+
+/* CREATE POST */
+
+async function socialCreatePost(db, session, body) {
+  const memberId = await socialMemberId(session);
+
+  const content = socialText(body.content, 5000);
+  const mediaId = body.media_id
+    ? socialText(body.media_id, 100)
+    : null;
+
+  if (!content && !mediaId) {
+    throw new Error("Write something or attach media before publishing.");
+  }
+
+  if (mediaId) {
+    const media = await db.prepare(`
+      SELECT id, member_id
+      FROM wp_social_media
+      WHERE id = ?
+      LIMIT 1
+    `).bind(mediaId).first();
+
+    if (!media || String(media.member_id) !== memberId) {
+      throw new Error("The attached media is invalid or does not belong to you.");
+    }
+  }
+
+  const postId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_posts
+      (id, member_id, content, media_id, created_at)
+    VALUES (?, ?, ?, ?, datetime('now'))
+  `).bind(
+    postId,
+    memberId,
+    content,
+    mediaId
+  ).run();
+
+  return {
+    success: true,
+    post_id: postId
+  };
+}
+
+
+/* READ SOCIAL FEED */
+
+async function socialListFeed(db, session, url) {
+  await socialMemberId(session);
+
+  const limitValue = Number(url.searchParams.get("limit") || 30);
+  const limit = Math.max(1, Math.min(50, limitValue || 30));
+
+  const before = url.searchParams.get("before");
+
+  let result;
+
+  if (before) {
+    result = await db.prepare(`
+      SELECT
+        p.id,
+        p.member_id,
+        m.full_name,
+        p.content,
+        p.media_id,
+        p.created_at,
+        (
+          SELECT COUNT(*)
+          FROM wp_social_comments c
+          WHERE c.post_id = p.id
+        ) AS comment_count,
+        (
+          SELECT COUNT(*)
+          FROM wp_social_reactions r
+          WHERE r.post_id = p.id
+        ) AS reaction_count
+      FROM wp_social_posts p
+      INNER JOIN wp_members m
+        ON m.id = p.member_id
+      WHERE p.created_at < ?
+      ORDER BY p.created_at DESC
+      LIMIT ?
+    `).bind(before, limit).all();
+  } else {
+    result = await db.prepare(`
+      SELECT
+        p.id,
+        p.member_id,
+        m.full_name,
+        p.content,
+        p.media_id,
+        p.created_at,
+        (
+          SELECT COUNT(*)
+          FROM wp_social_comments c
+          WHERE c.post_id = p.id
+        ) AS comment_count,
+        (
+          SELECT COUNT(*)
+          FROM wp_social_reactions r
+          WHERE r.post_id = p.id
+        ) AS reaction_count
+      FROM wp_social_posts p
+      INNER JOIN wp_members m
+        ON m.id = p.member_id
+      ORDER BY p.created_at DESC
+      LIMIT ?
+    `).bind(limit).all();
+  }
+
+  return {
+    success: true,
+    posts: result.results || []
+  };
+}
+
+
+/* ADD COMMENT */
+
+async function socialAddComment(db, session, postId, body) {
+  const memberId = await socialMemberId(session);
+
+  const content = socialText(body.content, 2000);
+
+  if (!content) {
+    throw new Error("Comment cannot be empty.");
+  }
+
+  const post = await socialGetPost(db, postId);
+
+  if (!post) {
+    throw new Error("Post not found.");
+  }
+
+  const commentId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_comments
+      (id, post_id, member_id, content, created_at)
+    VALUES (?, ?, ?, ?, datetime('now'))
+  `).bind(
+    commentId,
+    postId,
+    memberId,
+    content
+  ).run();
+
+  if (String(post.member_id) !== memberId) {
+    await socialNotify(
+      db,
+      post.member_id,
+      "post_comment",
+      "New comment",
+      "Someone commented on your post.",
+      postId
+    );
+  }
+
+  return {
+    success: true,
+    comment_id: commentId
+  };
+}
+
+
+/* LIST COMMENTS */
+
+async function socialListComments(db, session, postId) {
+  await socialMemberId(session);
+
+  const post = await socialGetPost(db, postId);
+
+  if (!post) {
+    throw new Error("Post not found.");
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      c.id,
+      c.post_id,
+      c.member_id,
+      m.full_name,
+      c.content,
+      c.created_at
+    FROM wp_social_comments c
+    INNER JOIN wp_members m
+      ON m.id = c.member_id
+    WHERE c.post_id = ?
+    ORDER BY c.created_at ASC
+    LIMIT 200
+  `).bind(postId).all();
+
+  return {
+    success: true,
+    comments: result.results || []
+  };
+}
+
+
+/* REACT TO POST */
+
+async function socialReactToPost(db, session, postId, body) {
+  const memberId = await socialMemberId(session);
+
+  const reaction = socialText(body.reaction, 20).toLowerCase();
+
+  const allowed = ["like", "love", "haha", "support"];
+
+  if (!allowed.includes(reaction)) {
+    throw new Error("Invalid reaction. Use like, love, haha or support.");
+  }
+
+  const post = await socialGetPost(db, postId);
+
+  if (!post) {
+    throw new Error("Post not found.");
+  }
+
+  await db.prepare(`
+    INSERT INTO wp_social_reactions
+      (post_id, member_id, reaction, created_at)
+    VALUES (?, ?, ?, datetime('now'))
+    ON CONFLICT(post_id, member_id)
+    DO UPDATE SET
+      reaction = excluded.reaction,
+      created_at = datetime('now')
+  `).bind(
+    postId,
+    memberId,
+    reaction
+  ).run();
+
+  if (String(post.member_id) !== memberId) {
+    await socialNotify(
+      db,
+      post.member_id,
+      "post_reaction",
+      "New reaction",
+      "Someone reacted to your post.",
+      postId
+    );
+  }
+
+  return {
+    success: true,
+    reaction
+  };
+}
+
+
+/* REMOVE REACTION */
+
+async function socialRemoveReaction(db, session, postId) {
+  const memberId = await socialMemberId(session);
+
+  await db.prepare(`
+    DELETE FROM wp_social_reactions
+    WHERE post_id = ?
+      AND member_id = ?
+  `).bind(postId, memberId).run();
+
+  return {
+    success: true,
+    message: "Reaction removed."
+  };
+}
+
+
+/* LIST REACTIONS */
+
+async function socialListReactions(db, session, postId) {
+  await socialMemberId(session);
+
+  const post = await socialGetPost(db, postId);
+
+  if (!post) {
+    throw new Error("Post not found.");
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      r.member_id,
+      m.full_name,
+      r.reaction,
+      r.created_at
+    FROM wp_social_reactions r
+    INNER JOIN wp_members m
+      ON m.id = r.member_id
+    WHERE r.post_id = ?
+    ORDER BY r.created_at DESC
+    LIMIT 200
+  `).bind(postId).all();
+
+  return {
+    success: true,
+    reactions: result.results || []
+  };
+}
+
+
+/* DELETE OWN POST */
+
+async function socialDeletePost(db, session, postId) {
+  const memberId = await socialMemberId(session);
+
+  const post = await socialGetPost(db, postId);
+
+  if (!post) {
+    throw new Error("Post not found.");
+  }
+
+  if (String(post.member_id) !== memberId) {
+    throw new Error("You can only delete your own post.");
+  }
+
+  await db.batch([
+    db.prepare(`
+      DELETE FROM wp_social_comments
+      WHERE post_id = ?
+    `).bind(postId),
+
+    db.prepare(`
+      DELETE FROM wp_social_reactions
+      WHERE post_id = ?
+    `).bind(postId),
+
+    db.prepare(`
+      DELETE FROM wp_social_posts
+      WHERE id = ?
+        AND member_id = ?
+    `).bind(postId, memberId)
+  ]);
+
+  return {
+    success: true,
+    message: "Post deleted."
+  };
+}
+
+
+/* =========================================================
+   END OF PART 2
+   ========================================================= */
 /* =========================================================
    F. ROUTER
    ========================================================= */
@@ -3558,7 +4335,8 @@ export default {
 
       await ensureCoreTables(env.DB);
       await ensureExtraTables(env.DB);
-
+      await ensureSocialTables(env.DB);
+       
       const result = await handle(request, env);
 
       return workerJson(
