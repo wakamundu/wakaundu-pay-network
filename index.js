@@ -5134,7 +5134,37 @@ if (liveReviewMatch && method === "POST") {
 }
 
 /* END WAKAÛNDŪ LIVE ROUTES */
+/* =====================================================
+   WAKAÛNDŪ LIVE — MEMBER APPLICATION ENDPOINTS
+   ===================================================== */
 
+if (
+  method === "POST" &&
+  path === "/api/live/broadcaster/apply"
+) {
+  return liveApply(db, session, data);
+}
+
+if (
+  method === "GET" &&
+  path === "/api/live/broadcaster/status"
+) {
+  return liveMyStatus(db, session);
+}
+
+if (
+  method === "GET" &&
+  path === "/api/live/shows"
+) {
+  return liveListShows(db, session);
+}
+
+if (
+  method === "POST" &&
+  path === "/api/live/shows"
+) {
+  return liveStartShow(db, session, data);
+}
   /* END SOCIAL NETWORK ROUTES */
 
   /* -------------------- LOGOUT -------------------- */
