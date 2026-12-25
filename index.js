@@ -3413,7 +3413,119 @@ async function socialListGroupMessages(db, session, groupId, url) {
     messages: (result.results || []).reverse()
   };
 }
+/* =========================================================
+   WAKAÛNDŪ STORIES — 24 HOUR PHOTO AND VIDEO STORIES
+   ========================================================= */
 
+async function ensureSocialStoriesTable(db) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS wp_social_stories (
+      id TEXT PRIMARY KEY,
+      member_id TEXT NOT NULL,
+      media_id TEXT NOT NULL,
+      caption TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL
+    )
+  `).run();
+
+  await db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_social_stories_expiry
+    ON wp_social_stories(expires_at, created_at)
+  `).run();
+}
+
+async function socialCreateStory(db, session, body) {
+  const memberId = await socialMemberId(session);
+
+  await ensureSocialStoriesTable(db);
+
+  const mediaId = socialText(body.media_id, 100);
+  const caption = socialText(body.caption, 300);
+
+  if (!mediaId) {
+    throw new Error("Upload a photo or video first.");
+  }
+
+  const media = await db.prepare(`
+    SELECT id, member_id, category, media_type
+    FROM wp_social_media
+    WHERE id = ?
+    LIMIT 1
+  `).bind(mediaId).first();
+
+  if (!media || String(media.member_id) !== memberId) {
+    throw new Error("This media does not belong to your account.");
+  }
+
+  const category = String(
+    media.category || media.media_type || ""
+  ).toLowerCase();
+
+  if (!["image", "video"].includes(category)) {
+    throw new Error("Stories support photos and videos only.");
+  }
+
+  const storyId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_stories
+      (id, member_id, media_id, caption, created_at, expires_at)
+    VALUES (
+      ?, ?, ?, ?,
+      datetime('now'),
+      datetime('now', '+24 hours')
+    )
+  `).bind(
+    storyId,
+    memberId,
+    mediaId,
+    caption
+  ).run();
+
+  return {
+    success: true,
+    story_id: storyId,
+    message: "Your story has been published.",
+    expires_in_hours: 24
+  };
+}
+
+async function socialListStories(db, session) {
+  await socialMemberId(session);
+  await ensureSocialStoriesTable(db);
+
+  await db.prepare(`
+    DELETE FROM wp_social_stories
+    WHERE expires_at <= datetime('now')
+  `).run();
+
+  const result = await db.prepare(`
+    SELECT
+      s.id,
+      s.member_id,
+      m.full_name,
+      s.media_id,
+      s.caption,
+      s.created_at,
+      s.expires_at,
+      sm.category,
+      sm.content_type
+    FROM wp_social_stories s
+    INNER JOIN wp_members m
+      ON m.id = s.member_id
+    INNER JOIN wp_social_media sm
+      ON sm.id = s.media_id
+    WHERE s.expires_at > datetime('now')
+    ORDER BY s.created_at DESC
+    LIMIT 200
+  `).all();
+
+  return {
+    success: true,
+    stories: result.results || []
+  };
+}
 /* =========================================================
    SOCIAL FEED
    ========================================================= */
