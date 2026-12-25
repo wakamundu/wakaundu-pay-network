@@ -1734,7 +1734,7 @@ main > .panel[style*="display: block"] {
     <button type="button" class="action" onclick="socialShowTab('feed')">📰 Social Feed</button>
     <button type="button" class="action" onclick="socialShowTab('groups')">👥 Group Chat</button>
     <button type="button" class="action" onclick="socialShowTab('media')">📷 Media</button>
-    <button type="button" class="action" onclick="socialLoadNotifications()">🔔 Notifications</button>
+    <button type="button" class="action" onclick="socialShowTab('notifications')">🔔 Notifications</button>
   <button type="button" class="action" onclick="socialShowTab('live')">🔴 Wakaûndū Live</button>
   </div>
 
@@ -5348,63 +5348,147 @@ function socialShowTab(tab) {
   });
 
   const selected = document.getElementById(tabs[tab]);
-  if (selected) selected.style.display = "block";
 
-  if (tab === "feed") socialLoadFeed();
-  if (tab === "groups") socialLoadGroups();
-  if (tab === "notifications") socialLoadNotifications();
+  if (selected) {
+    selected.style.display = "block";
+  }
+
+  if (tab === "feed") {
+    socialLoadFeed();
+  }
+
+  if (tab === "groups") {
+    socialLoadGroups();
+  }
+
+  if (tab === "notifications") {
+    socialLoadNotifications();
+  }
 
   if (tab === "live") {
     liveLoadStatus();
     liveLoadShows();
   }
 }
-  Object.values(tabs).forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.style.display = "none";
-  });
-
-  const selected = document.getElementById(tabs[tab]);
-  if (selected) selected.style.display = "block";
-   
-    if (tab === "feed") socialLoadFeed();
-if (tab === "groups") socialLoadGroups();
-if (tab === "notifications") socialLoadNotifications();
-
-if (tab === "live") {
-  liveLoadStatus();
-  liveLoadShows();
-  }
-}
 async function socialLoadFeed() {
   const box = document.getElementById("socialFeedList");
   if (!box) return;
 
-  box.textContent = "Loading posts...";
+  box.textContent = "Loading member posts...";
 
   try {
     const data = await apiRequest("/api/social/feed");
     const posts = data.posts || data.feed || [];
 
     if (!posts.length) {
-      box.textContent = "No posts yet. Be the first to share something.";
+      box.textContent =
+        "No posts yet. Be the first to share something.";
       return;
     }
 
     box.innerHTML = posts.map(post => `
-      <article style="border:1px solid #c69a36;border-radius:9px;padding:12px;margin:10px 0;background:#fff;color:#071b2e">
-        <strong>${socialEscape(post.full_name || post.member_name || "Wakaûndū Member")}</strong>
-        <p style="white-space:pre-wrap">${socialEscape(post.content || "")}</p>
-        <small>${socialEscape(post.created_at || "")}</small>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button type="button" class="action" data-social-react="${socialEscape(post.id)}">👍 Like</button>
-          <button type="button" class="action" data-social-comment="${socialEscape(post.id)}">💬 Comment</button>
+      <article style="
+        border:1px solid #c69a36;
+        border-radius:10px;
+        padding:12px;
+        margin:12px 0;
+        background:#fff;
+        color:#071b2e;
+      ">
+
+        <strong>
+          ${socialEscape(
+            post.full_name ||
+            post.member_name ||
+            "Wakaûndū Member"
+          )}
+        </strong>
+
+        <p style="white-space:pre-wrap;margin:10px 0">
+          ${socialEscape(post.content || "")}
+        </p>
+
+        <small>
+          ${socialEscape(post.created_at || "")}
+        </small>
+
+        <div style="
+          display:flex;
+          gap:8px;
+          flex-wrap:wrap;
+          margin-top:10px;
+        ">
+
+          <button
+            type="button"
+            class="action"
+            data-social-react="${socialEscape(post.id)}">
+            👍 Like (${Number(post.reaction_count || 0)})
+          </button>
+
+          <button
+            type="button"
+            class="action"
+            data-social-comment="${socialEscape(post.id)}">
+            💬 Comment (${Number(post.comment_count || 0)})
+          </button>
+
         </div>
-        <div id="social-comments-${socialEscape(post.id)}"></div>
+
+        <div
+          id="social-comments-${socialEscape(post.id)}"
+          style="margin-top:10px">
+          Loading comments...
+        </div>
+
       </article>
     `).join("");
+
+    // Load comments belonging to each post.
+    for (const post of posts) {
+      const commentsBox = document.getElementById(
+        "social-comments-" + post.id
+      );
+
+      if (!commentsBox) continue;
+
+      try {
+        const result = await apiRequest(
+          "/api/social/posts/" +
+          encodeURIComponent(post.id) +
+          "/comments"
+        );
+
+        const comments = result.comments || [];
+
+        commentsBox.innerHTML = comments.length
+          ? comments.map(comment => `
+              <div style="
+                border-top:1px solid #ddd;
+                padding:7px 0;
+              ">
+                <strong>
+                  ${socialEscape(
+                    comment.full_name || "Member"
+                  )}
+                </strong>
+
+                <p style="white-space:pre-wrap;margin:4px 0">
+                  ${socialEscape(comment.content || "")}
+                </p>
+              </div>
+            `).join("")
+          : "<small>No comments yet.</small>";
+
+      } catch (commentError) {
+        commentsBox.textContent =
+          "Comments could not be loaded.";
+      }
+    }
+
   } catch (error) {
-    box.textContent = error.message || "Could not load the social feed.";
+    box.textContent =
+      error.message || "Could not load the member feed.";
   }
 }
 
@@ -5429,44 +5513,69 @@ document.getElementById("socialPostForm")?.addEventListener("submit", async even
   }
 });
 
-document.getElementById("socialFeedList")?.addEventListener("click", async event => {
-  const like = event.target.closest("[data-social-react]");
-  const comment = event.target.closest("[data-social-comment]");
+document.getElementById("socialFeedList")?.addEventListener(
+  "click",
+  async event => {
+    const like = event.target.closest("[data-social-react]");
+    const comment = event.target.closest("[data-social-comment]");
 
-  if (like) {
-    try {
-      await apiRequest(
-        "/api/social/posts/" + encodeURIComponent(like.dataset.socialReact) + "/reactions",
-        {
-          method: "POST",
-          body: JSON.stringify({ reaction: "like" })
-        }
-      );
-      socialStatus("Reaction recorded.");
-    } catch (error) {
-      socialStatus(error.message || "Reaction failed.", true);
+    if (like) {
+      try {
+        await apiRequest(
+          "/api/social/posts/" +
+          encodeURIComponent(like.dataset.socialReact) +
+          "/reactions",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              reaction: "like"
+            })
+          }
+        );
+
+        await socialLoadFeed();
+        socialStatus("Your like has been recorded.");
+
+      } catch (error) {
+        socialStatus(
+          error.message || "Like failed.",
+          true
+        );
+      }
+
+      return;
+    }
+
+    if (comment) {
+      const content = prompt("Write your comment:");
+
+      if (!content || !content.trim()) return;
+
+      try {
+        await apiRequest(
+          "/api/social/posts/" +
+          encodeURIComponent(comment.dataset.socialComment) +
+          "/comments",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              content: content.trim()
+            })
+          }
+        );
+
+        await socialLoadFeed();
+        socialStatus("Your comment has been published.");
+
+      } catch (error) {
+        socialStatus(
+          error.message || "Comment failed.",
+          true
+        );
+      }
     }
   }
-
-  if (comment) {
-    const content = prompt("Write your comment:");
-    if (!content || !content.trim()) return;
-
-    try {
-      await apiRequest(
-        "/api/social/posts/" + encodeURIComponent(comment.dataset.socialComment) + "/comments",
-        {
-          method: "POST",
-          body: JSON.stringify({ content: content.trim() })
-        }
-      );
-      socialStatus("Comment published.");
-      await socialLoadFeed();
-    } catch (error) {
-      socialStatus(error.message || "Comment failed.", true);
-    }
-  }
-});
+);
 
 async function socialLoadGroups() {
   const box = document.getElementById("socialGroupList");
@@ -5586,25 +5695,43 @@ document.getElementById("socialGroupMessageForm")?.addEventListener("submit", as
 });
 
 async function socialLoadNotifications() {
+  const box = document.getElementById(
+    "socialNotificationList"
+  );
 
-  const box = document.getElementById("socialNotificationList");
   if (!box) return;
 
   box.textContent = "Loading notifications...";
 
   try {
-    const data = await apiRequest("/api/social/notifications");
+    const data = await apiRequest(
+      "/api/social/notifications"
+    );
+
     const notifications = data.notifications || [];
 
     box.innerHTML = notifications.map(item => `
-      <article style="border-bottom:1px solid #ddd;padding:10px">
-        <strong>${socialEscape(item.title || "Notification")}</strong>
-        <p>${socialEscape(item.message || "")}</p>
-        <small>${socialEscape(item.created_at || "")}</small>
+      <article style="
+        border-bottom:1px solid #ddd;
+        padding:10px;
+      ">
+        <strong>
+          ${socialEscape(item.title || "Notification")}
+        </strong>
+
+        <p>
+          ${socialEscape(item.message || "")}
+        </p>
+
+        <small>
+          ${socialEscape(item.created_at || "")}
+        </small>
       </article>
     `).join("") || "You have no notifications.";
+
   } catch (error) {
-    box.textContent = error.message || "Could not load notifications.";
+    box.textContent =
+      error.message || "Could not load notifications.";
   }
 }
 
