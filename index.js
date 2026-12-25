@@ -4032,9 +4032,21 @@ async function socialCanAccessMedia(db, media, memberId) {
     memberId
   ).first();
 
-  return !!groupMessage;
-}
+if (groupMessage) return true;
 
+/* Allow members to view media in active 24-hour stories. */
+const activeStory = await db.prepare(`
+  SELECT id
+  FROM wp_social_stories
+  WHERE media_id = ?
+    AND expires_at > datetime('now')
+  LIMIT 1
+`).bind(media.id).first();
+
+if (activeStory) return true;
+
+return false;
+}
 /* =========================================================
    DOWNLOAD / VIEW MEDIA
    ========================================================= */
