@@ -2774,7 +2774,74 @@ async function ensureSocialTables(db) {
     await db.prepare(sql).run();
   }
 }
+async function ensureSocialColumn(db, table, column, definition) {
+  const info = await db.prepare(`PRAGMA table_info(${table})`).all();
+  const columns = info.results || [];
 
+  if (!columns.some(item => item.name === column)) {
+    await db.prepare(
+      `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`
+    ).run();
+  }
+}
+
+async function ensureSocialCompatibilityColumns(db) {
+  // Groups: support both old and new column names.
+  await ensureSocialColumn(db, "wp_social_groups", "created_by", "TEXT");
+  await ensureSocialColumn(db, "wp_social_groups", "owner_id", "TEXT");
+
+  await db.prepare(`
+    UPDATE wp_social_groups
+    SET created_by = COALESCE(NULLIF(created_by, ''), owner_id),
+        owner_id = COALESCE(NULLIF(owner_id, ''), created_by)
+  `).run();
+
+  // Group messages.
+  await ensureSocialColumn(db, "wp_social_group_messages", "body", "TEXT");
+  await ensureSocialColumn(db, "wp_social_group_messages", "message", "TEXT");
+
+  await db.prepare(`
+    UPDATE wp_social_group_messages
+    SET body = COALESCE(NULLIF(body, ''), message),
+        message = COALESCE(NULLIF(message, ''), body)
+  `).run();
+
+  // Comments.
+  await ensureSocialColumn(db, "wp_social_comments", "content", "TEXT");
+  await ensureSocialColumn(db, "wp_social_comments", "comment", "TEXT");
+
+  await db.prepare(`
+    UPDATE wp_social_comments
+    SET content = COALESCE(NULLIF(content, ''), comment),
+        comment = COALESCE(NULLIF(comment, ''), content)
+  `).run();
+
+  // Posts.
+  await ensureSocialColumn(db, "wp_social_posts", "updated_at", "TEXT");
+
+  await db.prepare(`
+    UPDATE wp_social_posts
+    SET updated_at = COALESCE(updated_at, created_at)
+  `).run();
+
+  // Notifications: support both naming conventions.
+  await ensureSocialColumn(db, "wp_social_notifications", "actor_id", "TEXT");
+  await ensureSocialColumn(db, "wp_social_notifications", "notification_type", "TEXT");
+  await ensureSocialColumn(db, "wp_social_notifications", "type", "TEXT");
+  await ensureSocialColumn(db, "wp_social_notifications", "title", "TEXT");
+  await ensureSocialColumn(db, "wp_social_notifications", "reference_id", "TEXT");
+  await ensureSocialColumn(db, "wp_social_notifications", "message", "TEXT");
+  await ensureSocialColumn(db, "wp_social_notifications", "is_read", "INTEGER DEFAULT 0");
+  await ensureSocialColumn(db, "wp_social_notifications", "created_at", "TEXT");
+
+  await db.prepare(`
+    UPDATE wp_social_notifications
+    SET type = COALESCE(NULLIF(type, ''), notification_type),
+        notification_type = COALESCE(NULLIF(notification_type, ''), type),
+        title = COALESCE(NULLIF(title, ''), type),
+        is_read = COALESCE(is_read, 0)
+  `).run();
+}
 /* -------------------- SOCIAL SECURITY -------------------- */
 
 function requireSocialMember(session) {
@@ -5673,8 +5740,9 @@ export default {
       await ensureCoreTables(env.DB);
       await ensureExtraTables(env.DB);
       await ensureSocialTables(env.DB);
-      ensureSocialCallTables(env.DB)
-       await ensureWakaunduLiveTables(env.DB);
+await ensureSocialCompatibilityColumns(env.DB);
+await ensureSocialCallTables(env.DB);
+await ensureWakaunduLiveTables(env.DB);
        
       const result = await handle(request, env);
 
