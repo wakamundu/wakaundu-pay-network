@@ -3063,9 +3063,7 @@ async function socialNotify(db, memberId, type, title, message, referenceId = nu
 /* =========================================================
    GROUP CHAT
    ========================================================= */
-
-/* CREATE GROUP */
-
+      /* CREATE GROUPS */
 async function socialCreateGroup(db, session, body) {
   const memberId = await socialMemberId(session);
 
@@ -3082,12 +3080,13 @@ async function socialCreateGroup(db, session, body) {
 
   await db.prepare(`
     INSERT INTO wp_social_groups
-      (id, name, description, created_by, created_at)
-    VALUES (?, ?, ?, ?, datetime('now'))
+      (id, name, description, owner_id, created_by, created_at)
+    VALUES (?, ?, ?, ?, ?, datetime('now'))
   `).bind(
     groupId,
     name,
     description,
+    memberId,
     memberId
   ).run();
 
@@ -3103,11 +3102,11 @@ async function socialCreateGroup(db, session, body) {
       id: groupId,
       name,
       description,
+      owner_id: memberId,
       created_by: memberId
     }
   };
 }
-
 
 /* LIST GROUPS FOR LOGGED-IN MEMBER */
 
@@ -3290,7 +3289,8 @@ async function socialSendGroupMessage(db, session, groupId, body) {
     throw new Error("You are not allowed to send messages in this group.");
   }
 
-  const message = socialText(body.message, 5000);
+  const message = socialText(body.message || body.body, 5000);
+
   const mediaId = body.media_id
     ? socialText(body.media_id, 100)
     : null;
@@ -3316,12 +3316,13 @@ async function socialSendGroupMessage(db, session, groupId, body) {
 
   await db.prepare(`
     INSERT INTO wp_social_group_messages
-      (id, group_id, sender_id, body, media_id, created_at)
-    VALUES (?, ?, ?, ?, ?, datetime('now'))
+      (id, group_id, sender_id, message, body, media_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
   `).bind(
     messageId,
     groupId,
     memberId,
+    message,
     message,
     mediaId
   ).run();
@@ -3349,7 +3350,6 @@ async function socialSendGroupMessage(db, session, groupId, body) {
     message_id: messageId
   };
 }
-
 
 /* READ GROUP MESSAGES */
 
