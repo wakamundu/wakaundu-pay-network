@@ -2783,7 +2783,10 @@ function openPanel(id) {
   if (memberDashboard) memberDashboard.style.display = "none";
 
   panel.style.display = "block";
-
+if (id === "customer-care") {
+  loadCustomerCare();
+}
+   
   window.scrollTo({
     top: 0,
     behavior: "smooth"
