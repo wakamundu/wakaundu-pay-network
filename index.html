@@ -2005,18 +2005,46 @@ main > .panel[style*="display: block"] {
 <div id="socialStoriesSection" class="social-stories">
   <h3>Stories</h3>
 
-  <div class="social-stories-row">
-    <div class="social-story-card social-your-story">
-      <div class="social-story-avatar">＋</div>
-      <strong>Your Story</strong>
-      <small>Create a story</small>
-    </div>
+  <div class="social-story-create">
+    <label for="socialStoryFile" class="social-story-upload">
+      <span class="social-story-avatar">＋</span>
+      <strong>Add to your story</strong>
+      <small>Share a photo or video</small>
+    </label>
 
-    <div class="social-story-card">
-      <div class="social-story-avatar">👤</div>
-      <strong>Member Stories</strong>
-      <small>Stories will appear here</small>
-    </div>
+    <input
+      type="file"
+      id="socialStoryFile"
+      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+      hidden
+    >
+
+    <input
+      type="text"
+      id="socialStoryCaption"
+      maxlength="300"
+      placeholder="Write a story caption..."
+      class="social-story-caption"
+    >
+
+    <button
+      type="button"
+      class="action"
+      id="socialPublishStoryBtn"
+      onclick="socialPublishStory()"
+    >
+      Publish Story
+    </button>
+  </div>
+
+  <div id="socialStoriesStatus" class="result" aria-live="polite"></div>
+
+  <div
+    id="socialStoriesList"
+    class="social-stories-row"
+    aria-live="polite"
+  >
+    <p>Loading stories...</p>
   </div>
 </div>
 <!-- END STORIES ROW -->
