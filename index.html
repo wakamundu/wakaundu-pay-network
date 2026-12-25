@@ -5339,9 +5339,26 @@ function socialShowTab(tab) {
     groups: "socialGroupsTab",
     media: "socialMediaTab",
     notifications: "socialNotificationsTab",
-     live: "socialLiveTab"
+    live: "socialLiveTab"
   };
 
+  Object.values(tabs).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+
+  const selected = document.getElementById(tabs[tab]);
+  if (selected) selected.style.display = "block";
+
+  if (tab === "feed") socialLoadFeed();
+  if (tab === "groups") socialLoadGroups();
+  if (tab === "notifications") socialLoadNotifications();
+
+  if (tab === "live") {
+    liveLoadStatus();
+    liveLoadShows();
+  }
+}
   Object.values(tabs).forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
@@ -5569,7 +5586,6 @@ document.getElementById("socialGroupMessageForm")?.addEventListener("submit", as
 });
 
 async function socialLoadNotifications() {
-  socialShowTab("notifications");
 
   const box = document.getElementById("socialNotificationList");
   if (!box) return;
@@ -5827,8 +5843,11 @@ async function liveLoadShows() {
   }
 }
    
+/* EXPORT SOCIAL AND LIVE FUNCTIONS */
 window.socialShowTab = socialShowTab;
-window.liveLoadNotifications = liveLoadShows;
+window.socialLoadNotifications = socialLoadNotifications;
+window.socialMarkAllRead = socialMarkAllRead;
+window.liveLoadShows = liveLoadShows;
    
 /* Open Social from the member dashboard. */
 document.addEventListener("click", event => {
