@@ -5826,6 +5826,7 @@ async function socialOpenStory(mediaId, category) {
 window.socialPublishStory = socialPublishStory;
 window.socialLoadStories = socialLoadStories;
 window.socialOpenStory = socialOpenStory;
+
 function socialShowTab(tab) {
   const tabs = {
     feed: "socialFeedTab",
@@ -5847,8 +5848,9 @@ function socialShowTab(tab) {
   }
 
   if (tab === "feed") {
-    socialLoadFeed();
-  }
+  socialLoadFeed();
+  socialLoadStories();
+}
 
   if (tab === "groups") {
     socialLoadGroups();
