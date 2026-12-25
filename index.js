@@ -5082,7 +5082,21 @@ const session = await requireSession(db, request);
       return socialSendGroupMessage(db, session, groupId, data);
     }
   }
+/* SOCIAL STORIES */
 
+if (
+  method === "GET" &&
+  path === "/api/social/stories"
+) {
+  return socialListStories(db, session);
+}
+
+if (
+  method === "POST" &&
+  path === "/api/social/stories"
+) {
+  return socialCreateStory(db, session, data);
+}
 
   /* SOCIAL FEED */
 
