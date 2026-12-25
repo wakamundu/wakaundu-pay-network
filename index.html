@@ -5751,15 +5751,22 @@ async function socialLoadStories() {
 
         <button
           type="button"
-          class="action"
-          onclick="socialOpenStory(
-            '${socialEscape(story.media_id)}',
-            '${socialEscape(story.category)}'
-          )">
+          class="action social-view-story"
+          data-media-id="${socialEscape(story.media_id)}"
+          data-category="${socialEscape(story.category)}">
           View Story
         </button>
       </article>
     `).join("");
+
+    box.querySelectorAll(".social-view-story").forEach(button => {
+      button.addEventListener("click", () => {
+        socialOpenStory(
+          button.dataset.mediaId,
+          button.dataset.category
+        );
+      });
+    });
 
   } catch (error) {
     box.textContent = error.message || "Could not load stories.";
