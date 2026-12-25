@@ -2789,7 +2789,19 @@ async function ensureSocialCompatibilityColumns(db) {
   // Groups: support both old and new column names.
   await ensureSocialColumn(db, "wp_social_groups", "created_by", "TEXT");
   await ensureSocialColumn(db, "wp_social_groups", "owner_id", "TEXT");
+  // Media: support both database naming conventions.
+  await ensureSocialColumn(db, "wp_social_media", "category", "TEXT");
+  await ensureSocialColumn(db, "wp_social_media", "size", "INTEGER");
+  await ensureSocialColumn(db, "wp_social_media", "media_type", "TEXT");
+  await ensureSocialColumn(db, "wp_social_media", "file_size", "INTEGER");
 
+  await db.prepare(`
+    UPDATE wp_social_media
+    SET category = COALESCE(NULLIF(category, ''), media_type),
+        media_type = COALESCE(NULLIF(media_type, ''), category),
+        size = COALESCE(size, file_size),
+        file_size = COALESCE(file_size, size)
+  `).run();
   await db.prepare(`
     UPDATE wp_social_groups
     SET created_by = COALESCE(NULLIF(created_by, ''), owner_id),
@@ -3102,8 +3114,12 @@ async function socialCreateGroup(db, session, body) {
 
   await db.prepare(`
     INSERT INTO wp_social_groups
-      (id, name, description, owner_id, created_by, created_at)
-    VALUES (?, ?, ?, ?, ?, datetime('now'))
+      (
+        id, name, description,
+        owner_id, created_by,
+        created_at, updated_at
+      )
+    VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
   `).bind(
     groupId,
     name,
@@ -3423,11 +3439,9 @@ async function socialListGroupMessages(db, session, groupId, url) {
   };
 }
 
-
 /* =========================================================
    SOCIAL FEED
    ========================================================= */
-
 /* CREATE POST */
 async function socialCreatePost(db, session, body) {
   const memberId = await socialMemberId(session);
@@ -3762,7 +3776,6 @@ async function socialDeletePost(db, session, postId) {
    PART 3 — MEDIA, CALL SIGNALING AND NOTIFICATIONS
    ========================================================= */
 
-
 /* ---------- MEDIA CONFIGURATION ---------- */
 
 const SOCIAL_MEDIA_LIMITS = {
@@ -3809,11 +3822,9 @@ function socialMediaType(contentType) {
   return null;
 }
 
-
 /* =========================================================
    UPLOAD MEDIA TO R2
    ========================================================= */
-
 async function socialUploadMedia(request, env, session) {
   const memberId = await socialMemberId(session);
 
@@ -3838,12 +3849,8 @@ async function socialUploadMedia(request, env, session) {
 
   const buffer = await request.arrayBuffer();
 
-  if (!buffer.byteLength) {
-    throw new Error("The uploaded file is empty.");
-  }
-
-  if (buffer.byteLength > mediaInfo.limit) {
-    throw new Error("Media exceeds the permitted upload size.");
+  if (!buffer.byteLength || buffer.byteLength > mediaInfo.limit) {
+    throw new Error("The uploaded file is empty or exceeds the permitted size.");
   }
 
   const mediaId = socialId();
@@ -3864,14 +3871,19 @@ async function socialUploadMedia(request, env, session) {
   try {
     await env.DB.prepare(`
       INSERT INTO wp_social_media
-        (id, member_id, object_key, content_type, category, size, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+        (
+          id, member_id, object_key, content_type,
+          media_type, category, file_size, size, created_at
+        )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     `).bind(
       mediaId,
       memberId,
       objectKey,
       mediaInfo.type,
       mediaInfo.category,
+      mediaInfo.category,
+      buffer.byteLength,
       buffer.byteLength
     ).run();
   } catch (error) {
@@ -3889,7 +3901,6 @@ async function socialUploadMedia(request, env, session) {
     }
   };
 }
-
 
 /* =========================================================
    CHECK MEDIA ACCESS
@@ -3979,7 +3990,7 @@ async function socialGetMedia(request, env, session, mediaId) {
     status: 200,
     headers: {
       "Content-Type": media.content_type,
-      "Content-Length": String(media.size),
+      "Content-Length": String(media.size ?? media.file_size),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Disposition": "inline"
