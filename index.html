@@ -5645,7 +5645,187 @@ function socialEscape(value) {
     '"': "&quot;", "'": "&#39;"
   })[char]);
 }
+/* =====================================================
+   WAKAÛNDŪ STORIES — PUBLISH, LOAD AND VIEW
+   ===================================================== */
 
+async function socialPublishStory() {
+  const fileInput = document.getElementById("socialStoryFile");
+  const captionInput = document.getElementById("socialStoryCaption");
+  const status = document.getElementById("socialStoriesStatus");
+
+  const file = fileInput?.files?.[0];
+
+  if (!file) {
+    status.textContent = "Choose a photo or video first.";
+    return;
+  }
+
+  if (!file.type.startsWith("image/") &&
+      !file.type.startsWith("video/")) {
+    status.textContent = "Stories support photos and videos only.";
+    return;
+  }
+
+  const token = sessionStorage.getItem("wakaunduApiToken");
+
+  if (!token) {
+    status.textContent = "Please log in again.";
+    return;
+  }
+
+  status.textContent = "Uploading your story...";
+
+  try {
+    const uploadResponse = await fetch(
+      API_BASE + "/api/social/media",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Content-Type": file.type,
+          "X-File-Name": encodeURIComponent(file.name)
+        },
+        body: file
+      }
+    );
+
+    const upload = await uploadResponse.json();
+
+    if (!uploadResponse.ok || upload.success === false) {
+      throw new Error(upload.message || upload.error || "Upload failed.");
+    }
+
+    const mediaId = upload.media?.id || upload.mediaId || upload.id;
+
+    if (!mediaId) {
+      throw new Error("Upload completed but no media ID was returned.");
+    }
+
+    const result = await apiRequest("/api/social/stories", {
+      method: "POST",
+      body: JSON.stringify({
+        media_id: mediaId,
+        caption: captionInput.value.trim()
+      })
+    });
+
+    status.textContent = result.message || "Story published.";
+
+    fileInput.value = "";
+    captionInput.value = "";
+
+    await socialLoadStories();
+
+  } catch (error) {
+    status.textContent = error.message || "Could not publish story.";
+  }
+}
+
+async function socialLoadStories() {
+  const box = document.getElementById("socialStoriesList");
+  if (!box) return;
+
+  box.textContent = "Loading stories...";
+
+  try {
+    const data = await apiRequest("/api/social/stories");
+    const stories = data.stories || [];
+
+    if (!stories.length) {
+      box.textContent = "No active stories yet. Be the first to share.";
+      return;
+    }
+
+    box.innerHTML = stories.map(story => `
+      <article class="social-story-card">
+        <div class="social-story-avatar">👤</div>
+
+        <strong>
+          ${socialEscape(story.full_name || "Wakaûndū Member")}
+        </strong>
+
+        <small>
+          ${socialEscape(story.caption || "View story")}
+        </small>
+
+        <button
+          type="button"
+          class="action"
+          onclick="socialOpenStory(
+            '${socialEscape(story.media_id)}',
+            '${socialEscape(story.category)}'
+          )">
+          View Story
+        </button>
+      </article>
+    `).join("");
+
+  } catch (error) {
+    box.textContent = error.message || "Could not load stories.";
+  }
+}
+
+async function socialOpenStory(mediaId, category) {
+  const token = sessionStorage.getItem("wakaunduApiToken");
+
+  try {
+    const response = await fetch(
+      API_BASE + "/api/social/media/" + encodeURIComponent(mediaId),
+      {
+        headers: {
+          "Authorization": "Bearer " + token
+        }
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not open this story.");
+    }
+
+    const blob = await response.blob();
+    const mediaUrl = URL.createObjectURL(blob);
+
+    const viewer = document.createElement("div");
+
+    viewer.style.cssText =
+      "position:fixed;inset:0;z-index:99999;background:#071b2e;" +
+      "display:flex;align-items:center;justify-content:center;padding:15px;";
+
+    const media = category === "video"
+      ? `<video src="${mediaUrl}" controls autoplay playsinline
+           style="max-width:100%;max-height:85vh"></video>`
+      : `<img src="${mediaUrl}" alt="Member story"
+           style="max-width:100%;max-height:85vh;object-fit:contain">`;
+
+    viewer.innerHTML = `
+      <button type="button"
+        style="position:absolute;top:18px;right:18px;
+        background:#fff;color:#071b2e;padding:12px;
+        border:0;border-radius:8px"
+        id="socialCloseStory">
+        Close ✕
+      </button>
+      ${media}
+    `;
+
+    document.body.appendChild(viewer);
+
+    viewer.querySelector("#socialCloseStory").onclick = () => {
+      viewer.remove();
+      URL.revokeObjectURL(mediaUrl);
+    };
+
+  } catch (error) {
+    const status = document.getElementById("socialStoriesStatus");
+    if (status) status.textContent = error.message;
+  }
+}
+
+/* Make functions available to the story buttons. */
+window.socialPublishStory = socialPublishStory;
+window.socialLoadStories = socialLoadStories;
+window.socialOpenStory = socialOpenStory;
 function socialShowTab(tab) {
   const tabs = {
     feed: "socialFeedTab",
