@@ -2738,19 +2738,20 @@ document.querySelectorAll(".panel").forEach(panel => {
 });
 /* OPEN ALL SERVICE PANELS AS MANAGED POPUPS */
 function openPanel(id) {
-constconst publicPanels = [
-  "member-login",
-  "register",
-  "forgot-pin",
-  "customer-care"
-];
+  const publicPanels = [
+    "member-login",
+    "register",
+    "forgot-pin",
+    "customer-care"
+  ];
 
   const memberAllowed = [
     "send", "receive", "request-money", "account-secure",
     "financial-growth", "airtime", "bills", "goods",
     "withdraw", "chama", "personal", "deposits",
     "account-balances", "global-transfer",
-    "international-banking", "history", "customer-care","member-chat","member-social",
+    "international-banking", "history",
+    "customer-care", "member-chat", "member-social"
   ];
 
   if (!currentRole && !publicPanels.includes(id)) {
