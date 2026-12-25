@@ -3093,14 +3093,12 @@ async function socialNotify(db, memberId, type, title, message, referenceId = nu
     referenceId ? String(referenceId) : null
   ).run();
 }
-
 /* =========================================================
    GROUP CHAT
    ========================================================= */
       /* CREATE GROUPS */
 async function socialCreateGroup(db, session, body) {
   const memberId = await socialMemberId(session);
-
   const name = socialText(body.name, 80);
   const description = socialText(body.description, 500);
 
@@ -3130,9 +3128,13 @@ async function socialCreateGroup(db, session, body) {
 
   await db.prepare(`
     INSERT INTO wp_social_group_members
-      (group_id, member_id, role, joined_at)
-    VALUES (?, ?, 'owner', datetime('now'))
-  `).bind(groupId, memberId).run();
+      (id, group_id, member_id, role, joined_at)
+    VALUES (?, ?, ?, 'owner', datetime('now'))
+  `).bind(
+    socialId(),
+    groupId,
+    memberId
+  ).run();
 
   return {
     success: true,
@@ -3145,7 +3147,6 @@ async function socialCreateGroup(db, session, body) {
     }
   };
 }
-
 /* LIST GROUPS FOR LOGGED-IN MEMBER */
 
 async function socialListGroups(db, session) {
@@ -3179,7 +3180,6 @@ async function socialListGroups(db, session) {
 }
 
 /* ADD A MEMBER TO A GROUP */
-
 async function socialAddGroupMember(db, session, groupId, body) {
   const actorId = await socialMemberId(session);
   const newMemberId = socialText(body.member_id, 100);
@@ -3200,17 +3200,19 @@ async function socialAddGroupMember(db, session, groupId, body) {
 
   await requireExistingSocialMember(db, newMemberId);
 
-  const existing = await socialIsGroupMember(db, groupId, newMemberId);
-
-  if (existing) {
+  if (await socialIsGroupMember(db, groupId, newMemberId)) {
     throw new Error("This member is already in the group.");
   }
 
   await db.prepare(`
     INSERT INTO wp_social_group_members
-      (group_id, member_id, role, joined_at)
-    VALUES (?, ?, 'member', datetime('now'))
-  `).bind(groupId, newMemberId).run();
+      (id, group_id, member_id, role, joined_at)
+    VALUES (?, ?, ?, 'member', datetime('now'))
+  `).bind(
+    socialId(),
+    groupId,
+    newMemberId
+  ).run();
 
   await socialNotify(
     db,
