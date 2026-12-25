@@ -2891,7 +2891,6 @@ async function requireSocialPost(db, postId) {
 }
 
 /* -------------------- SOCIAL NOTIFICATIONS -------------------- */
-
 async function createSocialNotification(
   db,
   memberId,
@@ -2900,21 +2899,36 @@ async function createSocialNotification(
   referenceId,
   message
 ) {
-  if (!memberId || memberId === actorId) return;
+  if (!memberId || String(memberId) === String(actorId || "")) {
+    return;
+  }
+
+  const notificationType = clean(type, 50);
+  const notificationMessage = clean(message, 300);
 
   await db.prepare(`
     INSERT INTO wp_social_notifications (
-      id, member_id, actor_id, notification_type,
-      reference_id, message, is_read, created_at
+      id,
+      member_id,
+      actor_id,
+      notification_type,
+      type,
+      title,
+      reference_id,
+      message,
+      is_read,
+      created_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
   `).bind(
     crypto.randomUUID(),
-    memberId,
-    actorId || null,
-    clean(type, 50),
-    referenceId || null,
-    clean(message, 300),
+    String(memberId),
+    actorId ? String(actorId) : null,
+    notificationType,
+    notificationType,
+    notificationType.replace(/_/g, " "),
+    referenceId ? String(referenceId) : null,
+    notificationMessage,
     new Date().toISOString()
   ).run();
 }
@@ -3041,24 +3055,32 @@ async function socialIsGroupAdmin(db, groupId, memberId) {
 
   return !!row;
 }
-
 async function socialNotify(db, memberId, type, title, message, referenceId = null) {
   if (!memberId) return;
 
+  const notificationId = socialId();
+  const cleanType = socialText(type, 40);
+  const cleanTitle = socialText(title, 150);
+  const cleanMessage = socialText(message, 500);
+
   await db.prepare(`
     INSERT INTO wp_social_notifications
-      (id, member_id, type, title, message, reference_id, is_read, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, 0, datetime('now'))
+      (
+        id, member_id, actor_id,
+        notification_type, type, title,
+        message, reference_id, is_read, created_at
+      )
+    VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, datetime('now'))
   `).bind(
-    socialId(),
+    notificationId,
     String(memberId),
-    socialText(type, 40),
-    socialText(title, 150),
-    socialText(message, 500),
+    cleanType,
+    cleanType,
+    cleanTitle,
+    cleanMessage,
     referenceId ? String(referenceId) : null
   ).run();
 }
-
 
 /* =========================================================
    GROUP CHAT
@@ -3140,7 +3162,6 @@ async function socialListGroups(db, session) {
   };
 }
 
-
 /* ADD A MEMBER TO A GROUP */
 
 async function socialAddGroupMember(db, session, groupId, body) {
@@ -3189,7 +3210,6 @@ async function socialAddGroupMember(db, session, groupId, body) {
     message: "Member added to group."
   };
 }
-
 
 /* REMOVE A MEMBER FROM A GROUP */
 
@@ -3278,7 +3298,6 @@ async function socialListGroupMembers(db, session, groupId) {
     members: result.results || []
   };
 }
-
 
 /* SEND GROUP MESSAGE */
 
@@ -3410,11 +3429,10 @@ async function socialListGroupMessages(db, session, groupId, url) {
    ========================================================= */
 
 /* CREATE POST */
-
 async function socialCreatePost(db, session, body) {
   const memberId = await socialMemberId(session);
-
   const content = socialText(body.content, 5000);
+
   const mediaId = body.media_id
     ? socialText(body.media_id, 100)
     : null;
@@ -3440,21 +3458,15 @@ async function socialCreatePost(db, session, body) {
 
   await db.prepare(`
     INSERT INTO wp_social_posts
-      (id, member_id, content, media_id, created_at)
-    VALUES (?, ?, ?, ?, datetime('now'))
-  `).bind(
-    postId,
-    memberId,
-    content,
-    mediaId
-  ).run();
+      (id, member_id, content, media_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+  `).bind(postId, memberId, content, mediaId).run();
 
   return {
     success: true,
     post_id: postId
   };
 }
-
 
 /* READ SOCIAL FEED */
 
@@ -3527,12 +3539,9 @@ async function socialListFeed(db, session, url) {
   };
 }
 
-
 /* ADD COMMENT */
-
 async function socialAddComment(db, session, postId, body) {
   const memberId = await socialMemberId(session);
-
   const content = socialText(body.content, 2000);
 
   if (!content) {
@@ -3549,12 +3558,13 @@ async function socialAddComment(db, session, postId, body) {
 
   await db.prepare(`
     INSERT INTO wp_social_comments
-      (id, post_id, member_id, content, created_at)
-    VALUES (?, ?, ?, ?, datetime('now'))
+      (id, post_id, member_id, comment, content, created_at)
+    VALUES (?, ?, ?, ?, ?, datetime('now'))
   `).bind(
     commentId,
     postId,
     memberId,
+    content,
     content
   ).run();
 
@@ -3574,7 +3584,6 @@ async function socialAddComment(db, session, postId, body) {
     comment_id: commentId
   };
 }
-
 
 /* LIST COMMENTS */
 
@@ -3608,7 +3617,6 @@ async function socialListComments(db, session, postId) {
     comments: result.results || []
   };
 }
-
 
 /* REACT TO POST */
 
@@ -3660,7 +3668,6 @@ async function socialReactToPost(db, session, postId, body) {
   };
 }
 
-
 /* REMOVE REACTION */
 
 async function socialRemoveReaction(db, session, postId) {
@@ -3677,7 +3684,6 @@ async function socialRemoveReaction(db, session, postId) {
     message: "Reaction removed."
   };
 }
-
 
 /* LIST REACTIONS */
 
@@ -3709,7 +3715,6 @@ async function socialListReactions(db, session, postId) {
     reactions: result.results || []
   };
 }
-
 
 /* DELETE OWN POST */
 
@@ -3932,7 +3937,6 @@ async function socialCanAccessMedia(db, media, memberId) {
   return !!groupMessage;
 }
 
-
 /* =========================================================
    DOWNLOAD / VIEW MEDIA
    ========================================================= */
@@ -3982,7 +3986,6 @@ async function socialGetMedia(request, env, session, mediaId) {
     }
   });
 }
-
 
 /* =========================================================
    DELETE OWN MEDIA
@@ -4038,7 +4041,6 @@ async function socialDeleteMedia(env, session, mediaId) {
   };
 }
 
-
 /* =========================================================
    WEBRTC CALL SESSION TABLE
    ========================================================= */
@@ -4066,7 +4068,6 @@ async function ensureSocialCallTables(db) {
     ON wp_social_calls(caller_id, created_at)
   `).run();
 }
-
 
 /* =========================================================
    START VOICE / VIDEO CALL
@@ -4120,7 +4121,6 @@ async function socialStartCall(db, session, body) {
     }
   };
 }
-
 
 /* =========================================================
    VERIFY CALL PARTICIPANT
@@ -4255,7 +4255,6 @@ async function socialSendCallSignal(db, session, callId, body) {
   };
 }
 
-
 /* =========================================================
    READ CALL SIGNALS
    ========================================================= */
@@ -4320,7 +4319,6 @@ async function socialListCallSignals(db, session, callId, url) {
   };
 }
 
-
 /* =========================================================
    LIST INCOMING CALLS
    ========================================================= */
@@ -4350,7 +4348,6 @@ async function socialIncomingCalls(db, session) {
     calls: result.results || []
   };
 }
-
 
 /* =========================================================
    NOTIFICATIONS
@@ -4391,7 +4388,6 @@ async function socialListNotifications(db, session, url) {
   };
 }
 
-
 /* MARK ONE NOTIFICATION AS READ */
 
 async function socialMarkNotificationRead(db, session, notificationId) {
@@ -4412,7 +4408,6 @@ async function socialMarkNotificationRead(db, session, notificationId) {
     updated: Number(result.meta?.changes || 0)
   };
 }
-
 
 /* MARK ALL NOTIFICATIONS AS READ */
 
