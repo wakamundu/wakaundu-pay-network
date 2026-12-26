@@ -6066,11 +6066,10 @@ await ensureSocialCompatibilityColumns(env.DB);
 await ensureSocialCallTables(env.DB);
 await ensureWakaunduLiveTables(env.DB);
    
-await ensureSocialColumn(db, "wp_social_media", "secure_url", "TEXT");
-await ensureSocialColumn(db, "wp_social_media", "public_id", "TEXT");
-await ensureSocialColumn(db, "wp_social_media", "resource_type", "TEXT");
-await ensureSocialColumn(db, "wp_social_media", "format", "TEXT");
-    
+await ensureSocialColumn(env.DB, "wp_social_media", "secure_url", "TEXT");
+await ensureSocialColumn(env.DB, "wp_social_media", "public_id", "TEXT");
+await ensureSocialColumn(env.DB, "wp_social_media", "resource_type", "TEXT");
+await ensureSocialColumn(env.DB, "wp_social_media", "format", "TEXT");
       const result = await handle(request, env);
 
       return workerJson(
