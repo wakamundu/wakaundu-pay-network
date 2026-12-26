@@ -6058,18 +6058,29 @@ export default {
       if (!env.DB) {
         fail(503, "D1 database binding DB is missing.");
       }
-
       await ensureCoreTables(env.DB);
       await ensureExtraTables(env.DB);
-      await ensureSocialTables(env.DB);
-await ensureSocialCompatibilityColumns(env.DB);
-await ensureSocialCallTables(env.DB);
-await ensureWakaunduLiveTables(env.DB);
-   
-await ensureSocialColumn(env.DB, "wp_social_media", "secure_url", "TEXT");
-await ensureSocialColumn(env.DB, "wp_social_media", "public_id", "TEXT");
-await ensureSocialColumn(env.DB, "wp_social_media", "resource_type", "TEXT");
-await ensureSocialColumn(env.DB, "wp_social_media", "format", "TEXT");
+
+      const requestPath = new URL(request.url).pathname;
+
+      const needsSocialSetup =
+        requestPath.startsWith("/api/social/") ||
+        requestPath.startsWith("/api/live/") ||
+        requestPath.startsWith("/api/staff/live/");
+
+      if (needsSocialSetup) {
+        await ensureSocialTables(env.DB);
+        await ensureSocialCompatibilityColumns(env.DB);
+        await ensureSocialCallTables(env.DB);
+        await ensureWakaunduLiveTables(env.DB);
+
+        await ensureSocialColumn(env.DB, "wp_social_media", "secure_url", "TEXT");
+        await ensureSocialColumn(env.DB, "wp_social_media", "public_id", "TEXT");
+        await ensureSocialColumn(env.DB, "wp_social_media", "resource_type", "TEXT");
+        await ensureSocialColumn(env.DB, "wp_social_media", "format", "TEXT");
+      }
+
+      const result = await handle(request, env);
       const result = await handle(request, env);
 
       return workerJson(
