@@ -3909,89 +3909,145 @@ function socialMediaType(contentType) {
   return null;
 }
 
-/* =========================================================
-   UPLOAD MEDIA TO R2
-   ========================================================= */
-async function socialUploadMedia(request, env, session) {
-  const memberId = await socialMemberId(session);
 
-  if (!env.CHAT_MEDIA) {
-    throw new Error("R2 storage is not configured. Check CHAT_MEDIA binding.");
+/* =========================================================
+   CLOUDINARY SOCIAL MEDIA — NO R2
+   ========================================================= */
+
+const SOCIAL_MEDIA_LIMITS = {
+  image: 8 * 1024 * 1024,
+  video: 30 * 1024 * 1024,
+  audio: 15 * 1024 * 1024
+};
+
+function socialMediaType(contentType) {
+  const type = String(contentType || "")
+    .split(";")[0].trim().toLowerCase();
+
+  if (["image/jpeg", "image/png", "image/webp", "image/gif"].includes(type)) {
+    return {
+      type,
+      category: "image",
+      resourceType: "image",
+      limit: SOCIAL_MEDIA_LIMITS.image
+    };
   }
 
-  const contentType = request.headers.get("Content-Type") || "";
-  const mediaInfo = socialMediaType(contentType);
+  if (["video/mp4", "video/webm", "video/quicktime"].includes(type)) {
+    return {
+      type,
+      category: "video",
+      resourceType: "video",
+      limit: SOCIAL_MEDIA_LIMITS.video
+    };
+  }
 
-  if (!mediaInfo) {
+  if ([
+    "audio/mpeg", "audio/mp4", "audio/aac",
+    "audio/ogg", "audio/webm", "audio/wav", "audio/x-wav"
+  ].includes(type)) {
+    return {
+      type,
+      category: "audio",
+      resourceType: "video",
+      limit: SOCIAL_MEDIA_LIMITS.audio
+    };
+  }
+
+  return null;
+}
+
+/* REGISTER AN ALREADY-UPLOADED CLOUDINARY ASSET */
+
+async function socialUploadMedia(request, env, session) {
+  const memberId = await socialMemberId(session);
+  const data = await readBody(request);
+
+  const contentType = clean(
+    data.content_type || data.contentType,
+    100
+  ).toLowerCase();
+
+  const info = socialMediaType(contentType);
+
+  if (!info) {
     throw new Error("Unsupported media format.");
   }
 
-  const declaredLength = Number(
-    request.headers.get("Content-Length") || 0
+  const secureUrl = clean(data.secure_url || data.secureUrl, 1500);
+  const publicId = clean(data.public_id || data.publicId, 500);
+  const resourceType = clean(
+    data.resource_type || data.resourceType,
+    20
   );
+  const format = clean(data.format, 20).toLowerCase();
+  const size = Number(data.bytes || data.size || 0);
 
-  if (declaredLength > mediaInfo.limit) {
-    throw new Error("Media exceeds the permitted upload size.");
+  let parsedUrl;
+
+  try {
+    parsedUrl = new URL(secureUrl);
+  } catch {
+    throw new Error("Invalid Cloudinary URL.");
   }
 
-  const buffer = await request.arrayBuffer();
+  const expectedPath =
+    new RegExp("^/ebz51vd6/" + info.resourceType + "/upload/");
 
-  if (!buffer.byteLength || buffer.byteLength > mediaInfo.limit) {
-    throw new Error("The uploaded file is empty or exceeds the permitted size.");
+  if (
+    parsedUrl.protocol !== "https:" ||
+    parsedUrl.hostname !== "res.cloudinary.com" ||
+    !expectedPath.test(parsedUrl.pathname) ||
+    !publicId ||
+    resourceType !== info.resourceType ||
+    !format ||
+    !Number.isSafeInteger(size) ||
+    size <= 0 ||
+    size > info.limit
+  ) {
+    throw new Error("Invalid Cloudinary upload information.");
   }
 
   const mediaId = socialId();
-  const objectKey = "social/" + memberId + "/" + mediaId;
 
-  await env.CHAT_MEDIA.put(objectKey, buffer, {
-    httpMetadata: {
-      contentType: mediaInfo.type,
-      cacheControl: "private, no-store"
-    },
-    customMetadata: {
-      mediaId,
-      memberId,
-      category: mediaInfo.category
-    }
-  });
-
-  try {
-    await env.DB.prepare(`
-      INSERT INTO wp_social_media
-        (
-          id, member_id, object_key, content_type,
-          media_type, category, file_size, size, created_at
-        )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-    `).bind(
-      mediaId,
-      memberId,
-      objectKey,
-      mediaInfo.type,
-      mediaInfo.category,
-      mediaInfo.category,
-      buffer.byteLength,
-      buffer.byteLength
-    ).run();
-  } catch (error) {
-    await env.CHAT_MEDIA.delete(objectKey);
-    throw error;
-  }
+  await env.DB.prepare(`
+    INSERT INTO wp_social_media
+      (
+        id, member_id, object_key, content_type,
+        file_size, media_type, category, size,
+        secure_url, public_id, resource_type, format,
+        created_at
+      )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+  `).bind(
+    mediaId,
+    memberId,
+    publicId,
+    info.type,
+    size,
+    info.category,
+    info.category,
+    size,
+    secureUrl,
+    publicId,
+    resourceType,
+    format
+  ).run();
 
   return {
     success: true,
     media: {
       id: mediaId,
-      category: mediaInfo.category,
-      content_type: mediaInfo.type,
-      size: buffer.byteLength
+      category: info.category,
+      content_type: info.type,
+      size,
+      secure_url: secureUrl,
+      format
     }
   };
 }
 
-/* =========================================================
-   CHECK MEDIA ACCESS
-   ========================================================= */
+/* CHECK WHETHER A MEMBER CAN VIEW MEDIA */
 
 async function socialCanAccessMedia(db, media, memberId) {
   if (String(media.member_id) === String(memberId)) {
@@ -4011,11 +4067,7 @@ async function socialCanAccessMedia(db, media, memberId) {
         )
       )
     LIMIT 1
-  `).bind(
-    media.id,
-    memberId,
-    memberId
-  ).first();
+  `).bind(media.id, memberId, memberId).first();
 
   if (post) return true;
 
@@ -4027,36 +4079,25 @@ async function socialCanAccessMedia(db, media, memberId) {
     WHERE gm.media_id = ?
       AND gmem.member_id = ?
     LIMIT 1
-  `).bind(
-    media.id,
-    memberId
-  ).first();
+  `).bind(media.id, memberId).first();
 
-if (groupMessage) return true;
+  if (groupMessage) return true;
 
-/* Allow members to view media in active 24-hour stories. */
-const activeStory = await db.prepare(`
-  SELECT id
-  FROM wp_social_stories
-  WHERE media_id = ?
-    AND expires_at > datetime('now')
-  LIMIT 1
-`).bind(media.id).first();
+  const activeStory = await db.prepare(`
+    SELECT id
+    FROM wp_social_stories
+    WHERE media_id = ?
+      AND expires_at > datetime('now')
+    LIMIT 1
+  `).bind(media.id).first();
 
-if (activeStory) return true;
-
-return false;
+  return !!activeStory;
 }
-/* =========================================================
-   DOWNLOAD / VIEW MEDIA
-   ========================================================= */
+
+/* VIEW CLOUDINARY MEDIA */
 
 async function socialGetMedia(request, env, session, mediaId) {
   const memberId = await socialMemberId(session);
-
-  if (!env.CHAT_MEDIA) {
-    throw new Error("R2 storage is not configured.");
-  }
 
   const media = await env.DB.prepare(`
     SELECT *
@@ -4079,27 +4120,21 @@ async function socialGetMedia(request, env, session, mediaId) {
     throw new Error("You are not allowed to access this media.");
   }
 
-  const object = await env.CHAT_MEDIA.get(media.object_key);
-
-  if (!object) {
-    throw new Error("Media file is missing from storage.");
+  if (!media.secure_url) {
+    throw new Error("Cloudinary media URL is missing.");
   }
 
-  return new Response(object.body, {
-    status: 200,
+  return new Response(null, {
+    status: 302,
     headers: {
-      "Content-Type": media.content_type,
-      "Content-Length": String(media.size ?? media.file_size),
+      "Location": media.secure_url,
       "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Disposition": "inline"
+      "X-Content-Type-Options": "nosniff"
     }
   });
 }
 
-/* =========================================================
-   DELETE OWN MEDIA
-   ========================================================= */
+/* DELETE OWN CLOUDINARY MEDIA */
 
 async function socialDeleteMedia(env, session, mediaId) {
   const memberId = await socialMemberId(session);
@@ -4115,34 +4150,86 @@ async function socialDeleteMedia(env, session, mediaId) {
     throw new Error("Media not found.");
   }
 
-  if (String(media.member_id) !== memberId) {
+  if (String(media.member_id) !== String(memberId)) {
     throw new Error("You can only delete media you uploaded.");
   }
 
   const usedInPost = await env.DB.prepare(`
-    SELECT id
-    FROM wp_social_posts
-    WHERE media_id = ?
-    LIMIT 1
+    SELECT id FROM wp_social_posts
+    WHERE media_id = ? LIMIT 1
   `).bind(mediaId).first();
 
   const usedInMessage = await env.DB.prepare(`
-    SELECT id
-    FROM wp_social_group_messages
-    WHERE media_id = ?
-    LIMIT 1
+    SELECT id FROM wp_social_group_messages
+    WHERE media_id = ? LIMIT 1
   `).bind(mediaId).first();
 
-  if (usedInPost || usedInMessage) {
-    throw new Error("This media is attached to published content and cannot be deleted yet.");
+  const usedInStory = await env.DB.prepare(`
+    SELECT id FROM wp_social_stories
+    WHERE media_id = ? LIMIT 1
+  `).bind(mediaId).first();
+
+  if (usedInPost || usedInMessage || usedInStory) {
+    throw new Error(
+      "This media is attached to published content and cannot be deleted yet."
+    );
   }
 
-  await env.CHAT_MEDIA.delete(media.object_key);
+  if (!env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    throw new Error(
+      "Cloudinary deletion is not configured. Add the Cloudinary API secrets to the Worker."
+    );
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+
+  const signatureText =
+    "public_id=" + media.public_id +
+    "&timestamp=" + timestamp +
+    env.CLOUDINARY_API_SECRET;
+
+  const digest = await crypto.subtle.digest(
+    "SHA-1",
+    new TextEncoder().encode(signatureText)
+  );
+
+  const signature = Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+
+  const form = new URLSearchParams({
+    public_id: media.public_id,
+    timestamp: String(timestamp),
+    api_key: env.CLOUDINARY_API_KEY,
+    signature
+  });
+
+  const resourceType = media.resource_type || "image";
+
+  const response = await fetch(
+    "https://api.cloudinary.com/v1_1/ebz51vd6/" +
+      resourceType + "/destroy",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: form
+    }
+  );
+
+  const result = await response.json();
+
+  if (
+    !response.ok ||
+    !["ok", "not found"].includes(result.result)
+  ) {
+    throw new Error("Cloudinary could not delete this media.");
+  }
 
   await env.DB.prepare(`
     DELETE FROM wp_social_media
-    WHERE id = ?
-      AND member_id = ?
+    WHERE id = ? AND member_id = ?
   `).bind(mediaId, memberId).run();
 
   return {
@@ -4150,6 +4237,8 @@ async function socialDeleteMedia(env, session, mediaId) {
     message: "Media deleted."
   };
 }
+
+/* END CLOUDINARY SOCIAL MEDIA */
 
 /* =========================================================
    WEBRTC CALL SESSION TABLE
@@ -4950,12 +5039,10 @@ async function handle(request, env) {
 
   let data = {};
 
-const isSocialMediaUpload =
-  method === "POST" && path === "/api/social/media";
-
-if (method === "POST" && !isSocialMediaUpload) {
+if (method === "POST") {
   data = await readBody(request);
 }
+
   /* -------------------- HEALTH -------------------- */
 
   if (
@@ -5862,7 +5949,12 @@ export default {
 await ensureSocialCompatibilityColumns(env.DB);
 await ensureSocialCallTables(env.DB);
 await ensureWakaunduLiveTables(env.DB);
-       
+   
+await ensureSocialColumn(db, "wp_social_media", "secure_url", "TEXT");
+await ensureSocialColumn(db, "wp_social_media", "public_id", "TEXT");
+await ensureSocialColumn(db, "wp_social_media", "resource_type", "TEXT");
+await ensureSocialColumn(db, "wp_social_media", "format", "TEXT");
+    
       const result = await handle(request, env);
 
       return workerJson(
