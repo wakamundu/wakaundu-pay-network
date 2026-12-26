@@ -4664,7 +4664,17 @@ async function ensureWakaunduLiveTables(db) {
     `CREATE INDEX IF NOT EXISTS idx_live_shows_status
       ON wp_live_shows(status, started_at)`
   ];
-
+`CREATE TABLE IF NOT EXISTS wp_live_signals (
+  id TEXT PRIMARY KEY,
+  show_id TEXT NOT NULL,
+  from_member TEXT NOT NULL,
+  to_member TEXT NOT NULL,
+  signal_type TEXT NOT NULL,
+  signal_data TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+)`,
+`CREATE INDEX IF NOT EXISTS idx_live_signals_recipient
+  ON wp_live_signals(show_id, to_member, created_at)`
   for (const sql of statements) {
     await db.prepare(sql).run();
   }
@@ -5021,7 +5031,140 @@ async function liveEndShow(db, session, showId) {
 }
 
 /* END WAKAÛNDŪ LIVE BACKEND FUNCTIONS */
+/* =========================================================
+   WAKAÛNDŪ LIVE — WEBRTC SIGNAL SERVER
+   ========================================================= */
 
+async function liveSendSignal(db, session, showId, body) {
+  const memberId = await liveMemberId(session);
+
+  const show = await db.prepare(`
+    SELECT id, host_id, status
+    FROM wp_live_shows
+    WHERE id = ?
+    LIMIT 1
+  `).bind(showId).first();
+
+  if (!show || show.status !== "live") {
+    fail(404, "This live show is no longer active.");
+  }
+
+  const hostId = String(show.host_id);
+  const receiverId = String(body.to_member || "");
+  const signalType = String(body.signal_type || "").toLowerCase();
+
+  const allowed = ["join", "offer", "answer", "ice", "leave"];
+
+  if (!allowed.includes(signalType)) {
+    fail(400, "Invalid live signal.");
+  }
+
+  if (!receiverId || receiverId.length > 100) {
+    fail(400, "Invalid live signal recipient.");
+  }
+
+  const senderIsHost = memberId === hostId;
+
+  if (senderIsHost) {
+    if (receiverId === hostId) {
+      fail(400, "Invalid viewer recipient.");
+    }
+
+    const receiver = await db.prepare(`
+      SELECT id FROM wp_members WHERE id = ? LIMIT 1
+    `).bind(receiverId).first();
+
+    if (!receiver) {
+      fail(404, "Viewer account not found.");
+    }
+  } else {
+    if (receiverId !== hostId) {
+      fail(403, "Viewers can only signal the broadcaster.");
+    }
+  }
+
+  if (signalType === "join" && senderIsHost) {
+    fail(403, "Only viewers can join a live show.");
+  }
+
+  if (signalType === "offer" && !senderIsHost) {
+    fail(403, "Only the broadcaster can send an offer.");
+  }
+
+  if (signalType === "answer" && senderIsHost) {
+    fail(403, "Only viewers can answer an offer.");
+  }
+
+  const signalData = body.signal_data || {};
+
+  if (
+    typeof signalData !== "object" ||
+    JSON.stringify(signalData).length > 18000
+  ) {
+    fail(400, "Invalid or oversized live signal.");
+  }
+
+  await db.prepare(`
+    INSERT INTO wp_live_signals (
+      id, show_id, from_member, to_member,
+      signal_type, signal_data, created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    showId,
+    memberId,
+    receiverId,
+    signalType,
+    JSON.stringify(signalData),
+    new Date().toISOString()
+  ).run();
+
+  return {
+    success: true,
+    message: "Live signal delivered."
+  };
+}
+
+async function liveGetSignals(db, session, showId) {
+  const memberId = await liveMemberId(session);
+
+  const show = await db.prepare(`
+    SELECT id, host_id, status
+    FROM wp_live_shows
+    WHERE id = ?
+    LIMIT 1
+  `).bind(showId).first();
+
+  if (!show || show.status !== "live") {
+    return {
+      success: true,
+      signals: [],
+      ended: true
+    };
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      id, from_member, to_member,
+      signal_type, signal_data, created_at
+    FROM wp_live_signals
+    WHERE show_id = ?
+      AND to_member = ?
+    ORDER BY created_at DESC
+    LIMIT 100
+  `).bind(showId, memberId).all();
+
+  return {
+    success: true,
+    signals: (result.results || []).reverse().map(signal => ({
+      ...signal,
+      signal_data: JSON.parse(signal.signal_data || "{}")
+    }))
+  };
+}
+
+/* END WEBRTC LIVE SIGNAL SERVER */
 /* =========================================================
    F. ROUTER
    ========================================================= */
@@ -5032,7 +5175,7 @@ async function handle(request, env) {
   if (!db) {
     fail(503, "D1 database binding DB is not configured.");
   }
-
+  await ensureWakaunduLiveTables(db);
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
@@ -5362,7 +5505,28 @@ if (
 ) {
   return liveListShows(db, session);
 }
+/* WEBRTC LIVE SIGNALS */
 
+const liveSignalMatch = path.match(
+  /^\/api\/live\/shows\/([^/]+)\/signals$/
+);
+
+if (liveSignalMatch && method === "GET") {
+  return liveGetSignals(
+    db,
+    session,
+    liveSignalMatch[1]
+  );
+}
+
+if (liveSignalMatch && method === "POST") {
+  return liveSendSignal(
+    db,
+    session,
+    liveSignalMatch[1],
+    data
+  );
+}
 /* START LIVE SHOW */
 
 if (
