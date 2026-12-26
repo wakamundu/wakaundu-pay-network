@@ -4937,7 +4937,7 @@ async function liveStartShow(db, session, body) {
     )
     VALUES (
       ?, ?, ?, ?, 'live',
-      'pending_configuration',
+      'webrtc_mesh',
       datetime('now'),
       datetime('now')
     )
@@ -4959,7 +4959,7 @@ async function liveStartShow(db, session, body) {
       started_at: new Date().toISOString()
     },
     message:
-      "Live show created. Video broadcasting requires streaming provider configuration."
+      "Live show created. Start your camera and microphone to broadcast."
   };
 }
 
