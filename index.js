@@ -3862,54 +3862,6 @@ async function socialDeletePost(db, session, postId) {
 /* =========================================================
    PART 3 — MEDIA, CALL SIGNALING AND NOTIFICATIONS
    ========================================================= */
-
-/* ---------- MEDIA CONFIGURATION ---------- */
-
-const SOCIAL_MEDIA_LIMITS = {
-  image: 8 * 1024 * 1024,
-  video: 30 * 1024 * 1024,
-  audio: 15 * 1024 * 1024
-};
-
-function socialMediaType(contentType) {
-  const type = String(contentType || "")
-    .split(";")[0]
-    .trim()
-    .toLowerCase();
-
-  if ([
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif"
-  ].includes(type)) {
-    return { type, category: "image", limit: SOCIAL_MEDIA_LIMITS.image };
-  }
-
-  if ([
-    "video/mp4",
-    "video/webm",
-    "video/quicktime"
-  ].includes(type)) {
-    return { type, category: "video", limit: SOCIAL_MEDIA_LIMITS.video };
-  }
-
-  if ([
-    "audio/mpeg",
-    "audio/mp4",
-    "audio/aac",
-    "audio/ogg",
-    "audio/webm",
-    "audio/wav",
-    "audio/x-wav"
-  ].includes(type)) {
-    return { type, category: "audio", limit: SOCIAL_MEDIA_LIMITS.audio };
-  }
-
-  return null;
-}
-
-
 /* =========================================================
    CLOUDINARY SOCIAL MEDIA — NO R2
    ========================================================= */
