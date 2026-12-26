@@ -2122,7 +2122,34 @@ main > .panel[style*="display: block"] {
       <button class="action" type="submit">Create Live Show</button>
     </form>
     <p id="liveStartMessage" aria-live="polite"></p>
-  </div>
+</div>
+     <div id="liveBroadcastControls" style="display:none">
+  <h3>🔴 Your live broadcast</h3>
+  <video id="liveHostPreview"
+    autoplay muted playsinline
+    style="width:100%;max-height:320px;background:#071b2e;border-radius:12px">
+  </video>
+  <p id="liveBroadcastStatus" aria-live="polite">
+    Preparing your broadcast...
+  </p>
+  <button type="button" class="action"
+    onclick="liveStopBroadcast()">
+    End Live Broadcast
+  </button>
+</div>
+
+<div id="liveViewerStage" style="display:none">
+  <h3 id="liveViewerTitle">Watching live</h3>
+  <video id="liveViewerVideo"
+    autoplay playsinline controls
+    style="width:100%;max-height:360px;background:#071b2e;border-radius:12px">
+  </video>
+  <p id="liveViewerStatus" aria-live="polite"></p>
+  <button type="button" class="action"
+    onclick="liveLeaveShow()">
+    Leave Live Show
+  </button>
+</div>
 
   <h3>📺 Live shows</h3>
   <button type="button" class="action" onclick="liveLoadShows()">Refresh Live Shows</button>
@@ -6488,11 +6515,11 @@ document.getElementById("liveStartShowForm")?.addEventListener(
       document.getElementById("liveStartMessage");
 
     if (!title) {
-      message.textContent = "Enter a show title.";
+      message.textContent = "Enter a title for your live show.";
       return;
     }
 
-    message.textContent = "Creating your show...";
+    message.textContent = "Creating your live show...";
 
     try {
       const data = await apiRequest("/api/live/shows", {
@@ -6500,21 +6527,571 @@ document.getElementById("liveStartShowForm")?.addEventListener(
         body: JSON.stringify({ title, description })
       });
 
-      message.textContent =
-        data.message || "Live show record created.";
+      if (!data.show || !data.show.id) {
+        throw new Error("The server did not return a live show ID.");
+      }
 
       document.getElementById("liveShowTitle").value = "";
       document.getElementById("liveShowDescription").value = "";
+
+      await liveStartBroadcast(data.show);
+
+      message.textContent = "You are now broadcasting live.";
 
       await liveLoadShows();
 
     } catch (error) {
       message.textContent =
-        error.message || "Could not create the live show.";
+        error.message || "Could not start the live broadcast.";
     }
   }
 );
+  /* =====================================================
+   WAKAÛNDŪ LIVE — REAL-TIME WEBRTC BROADCASTING
+   Small-audience mesh implementation
+   ===================================================== */
 
+const liveRTCConfig = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" }
+  ]
+};
+
+let liveHostStream = null;
+let liveHostShowId = null;
+let liveHostPeers = new Map();
+let liveHostPoll = null;
+
+let liveViewerPeer = null;
+let liveViewerShowId = null;
+let liveViewerPoll = null;
+
+let liveHostSeenSignals = new Set();
+let liveViewerSeenSignals = new Set();
+
+let liveHostPendingIce = new Map();
+let liveViewerPendingIce = [];
+
+async function liveSendSignal(
+  showId,
+  toMember,
+  signalType,
+  signalData = {}
+) {
+  return apiRequest(
+    "/api/live/shows/" + encodeURIComponent(showId) + "/signals",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        to_member: toMember,
+        signal_type: signalType,
+        signal_data: signalData
+      })
+    }
+  );
+}
+
+/* START CAMERA AND MICROPHONE */
+
+async function liveStartBroadcast(show) {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error(
+      "Camera access requires HTTPS and a supported browser."
+    );
+  }
+
+  const controls =
+    document.getElementById("liveBroadcastControls");
+
+  const preview =
+    document.getElementById("liveHostPreview");
+
+  const status =
+    document.getElementById("liveBroadcastStatus");
+
+  try {
+    liveHostStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: "user",
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    });
+
+    liveHostShowId = show.id;
+    liveHostPeers = new Map();
+    liveHostSeenSignals = new Set();
+    liveHostPendingIce = new Map();
+
+    preview.srcObject = liveHostStream;
+    controls.style.display = "block";
+
+    status.textContent =
+      "Camera ready. Waiting for viewers to join...";
+
+    liveHostPoll = setInterval(
+      liveHostCheckSignals,
+      1200
+    );
+
+    await liveLoadShows();
+
+  } catch (error) {
+    if (liveHostStream) {
+      liveHostStream.getTracks().forEach(track => track.stop());
+    }
+
+    liveHostStream = null;
+
+    if (liveHostShowId) {
+      try {
+        await apiRequest(
+          "/api/live/shows/" +
+          encodeURIComponent(liveHostShowId) +
+          "/end",
+          { method: "POST" }
+        );
+      } catch (_) {}
+    }
+
+    liveHostShowId = null;
+
+    throw new Error(
+      error.message ||
+      "Camera or microphone access failed."
+    );
+  }
+}
+
+/* CREATE ONE CONNECTION FOR EACH VIEWER */
+
+async function liveHostCreateViewer(viewerId) {
+  if (
+    !liveHostStream ||
+    !liveHostShowId ||
+    liveHostPeers.has(viewerId)
+  ) {
+    return;
+  }
+
+  if (liveHostPeers.size >= 6) {
+    document.getElementById("liveBroadcastStatus").textContent =
+      "This small-audience broadcast has reached its 6-viewer testing limit.";
+    return;
+  }
+
+  const pc = new RTCPeerConnection(liveRTCConfig);
+
+  liveHostPeers.set(viewerId, pc);
+
+  liveHostPendingIce.set(viewerId, []);
+
+  liveHostStream.getTracks().forEach(track => {
+    pc.addTrack(track, liveHostStream);
+  });
+
+  pc.onicecandidate = event => {
+    if (event.candidate) {
+      liveSendSignal(
+        liveHostShowId,
+        viewerId,
+        "ice",
+        event.candidate.toJSON()
+      ).catch(error => console.error(error));
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (
+      ["failed", "closed", "disconnected"].includes(
+        pc.connectionState
+      )
+    ) {
+      pc.close();
+      liveHostPeers.delete(viewerId);
+      liveHostPendingIce.delete(viewerId);
+    }
+  };
+
+  const offer = await pc.createOffer();
+
+  await pc.setLocalDescription(offer);
+
+  await liveSendSignal(
+    liveHostShowId,
+    viewerId,
+    "offer",
+    pc.localDescription
+  );
+
+  document.getElementById("liveBroadcastStatus").textContent =
+    "Broadcasting. Connected viewers: " +
+    liveHostPeers.size;
+}
+
+/* BROADCASTER RECEIVES VIEWER SIGNALS */
+
+async function liveHostCheckSignals() {
+  if (!liveHostShowId) return;
+
+  try {
+    const data = await apiRequest(
+      "/api/live/shows/" +
+      encodeURIComponent(liveHostShowId) +
+      "/signals"
+    );
+
+    for (const signal of data.signals || []) {
+      if (liveHostSeenSignals.has(signal.id)) continue;
+
+      liveHostSeenSignals.add(signal.id);
+
+      const viewerId = String(signal.from_member);
+
+      if (signal.signal_type === "join") {
+        await liveHostCreateViewer(viewerId);
+        continue;
+      }
+
+      const pc = liveHostPeers.get(viewerId);
+
+      if (!pc) continue;
+
+      if (signal.signal_type === "answer") {
+        await pc.setRemoteDescription(
+          new RTCSessionDescription(signal.signal_data)
+        );
+
+        const pending =
+          liveHostPendingIce.get(viewerId) || [];
+
+        for (const candidate of pending) {
+          await pc.addIceCandidate(
+            new RTCIceCandidate(candidate)
+          );
+        }
+
+        liveHostPendingIce.set(viewerId, []);
+
+      } else if (signal.signal_type === "ice") {
+        if (pc.remoteDescription) {
+          await pc.addIceCandidate(
+            new RTCIceCandidate(signal.signal_data)
+          );
+        } else {
+          const pending =
+            liveHostPendingIce.get(viewerId) || [];
+
+          pending.push(signal.signal_data);
+          liveHostPendingIce.set(viewerId, pending);
+        }
+
+      } else if (signal.signal_type === "leave") {
+        pc.close();
+        liveHostPeers.delete(viewerId);
+        liveHostPendingIce.delete(viewerId);
+      }
+    }
+
+  } catch (error) {
+    console.error("Live broadcaster signalling:", error);
+  }
+}
+
+/* VIEW AN ACTIVE SHOW */
+
+async function liveWatchShow(showId, title) {
+  if (!navigator.mediaDevices || !window.RTCPeerConnection) {
+    alert("This browser does not support WebRTC live viewing.");
+    return;
+  }
+
+  await liveLeaveShow();
+
+  liveViewerShowId = showId;
+  liveViewerSeenSignals = new Set();
+  liveViewerPendingIce = [];
+
+  const stage = document.getElementById("liveViewerStage");
+  const video = document.getElementById("liveViewerVideo");
+  const status = document.getElementById("liveViewerStatus");
+
+  document.getElementById("liveViewerTitle").textContent =
+    title || "Wakaûndū Live";
+
+  stage.style.display = "block";
+  video.srcObject = null;
+  status.textContent = "Connecting to broadcaster...";
+
+  try {
+    await liveSendSignal(
+      showId,
+      "",
+      "join",
+      {}
+    );
+
+  } catch (error) {
+    /*
+      The server requires the broadcaster ID as recipient.
+      The show list supplies host_id, so liveWatchShowWithHost
+      is used by the Watch button below.
+    */
+    stage.style.display = "none";
+    throw error;
+  }
+}
+
+/* VIEW A SHOW WITH ITS BROADCASTER ID */
+
+async function liveWatchShowWithHost(showId, hostId, title) {
+  await liveLeaveShow();
+
+  liveViewerShowId = showId;
+  liveViewerSeenSignals = new Set();
+  liveViewerPendingIce = [];
+
+  const stage = document.getElementById("liveViewerStage");
+  const video = document.getElementById("liveViewerVideo");
+  const status = document.getElementById("liveViewerStatus");
+
+  document.getElementById("liveViewerTitle").textContent =
+    title || "Wakaûndū Live";
+
+  stage.style.display = "block";
+  video.srcObject = null;
+  status.textContent = "Joining live broadcast...";
+
+  try {
+    await liveSendSignal(
+      showId,
+      hostId,
+      "join",
+      {}
+    );
+
+    liveViewerPoll = setInterval(
+      liveViewerCheckSignals,
+      1200
+    );
+
+  } catch (error) {
+    stage.style.display = "none";
+    liveViewerShowId = null;
+    status.textContent = error.message;
+    throw error;
+  }
+}
+
+/* VIEWER RECEIVES OFFER AND ICE */
+
+async function liveViewerCheckSignals() {
+  if (!liveViewerShowId) return;
+
+  try {
+    const data = await apiRequest(
+      "/api/live/shows/" +
+      encodeURIComponent(liveViewerShowId) +
+      "/signals"
+    );
+
+    if (data.ended) {
+      await liveLeaveShow();
+      document.getElementById("liveViewerStatus").textContent =
+        "This live show has ended.";
+      return;
+    }
+
+    for (const signal of data.signals || []) {
+      if (liveViewerSeenSignals.has(signal.id)) continue;
+
+      liveViewerSeenSignals.add(signal.id);
+
+      if (signal.signal_type === "offer") {
+        if (liveViewerPeer) continue;
+
+        const pc = new RTCPeerConnection(liveRTCConfig);
+
+        liveViewerPeer = pc;
+
+        pc.ontrack = event => {
+          const video =
+            document.getElementById("liveViewerVideo");
+
+          if (video && event.streams[0]) {
+            video.srcObject = event.streams[0];
+            video.play().catch(() => {});
+          }
+
+          document.getElementById("liveViewerStatus").textContent =
+            "You are watching live.";
+        };
+
+        pc.onicecandidate = event => {
+          if (event.candidate) {
+            liveSendSignal(
+              liveViewerShowId,
+              signal.from_member,
+              "ice",
+              event.candidate.toJSON()
+            ).catch(error => console.error(error));
+          }
+        };
+
+        await pc.setRemoteDescription(
+          new RTCSessionDescription(signal.signal_data)
+        );
+
+        for (const candidate of liveViewerPendingIce) {
+          await pc.addIceCandidate(
+            new RTCIceCandidate(candidate)
+          );
+        }
+
+        liveViewerPendingIce = [];
+
+        const answer = await pc.createAnswer();
+
+        await pc.setLocalDescription(answer);
+
+        await liveSendSignal(
+          liveViewerShowId,
+          signal.from_member,
+          "answer",
+          pc.localDescription
+        );
+
+      } else if (signal.signal_type === "ice") {
+        if (liveViewerPeer?.remoteDescription) {
+          await liveViewerPeer.addIceCandidate(
+            new RTCIceCandidate(signal.signal_data)
+          );
+        } else {
+          liveViewerPendingIce.push(signal.signal_data);
+        }
+      }
+    }
+
+  } catch (error) {
+    console.error("Live viewer signalling:", error);
+
+    document.getElementById("liveViewerStatus").textContent =
+      "Connecting... " + error.message;
+  }
+}
+
+/* STOP BROADCAST */
+
+async function liveStopBroadcast() {
+  const showId = liveHostShowId;
+
+  if (liveHostPoll) {
+    clearInterval(liveHostPoll);
+    liveHostPoll = null;
+  }
+
+  for (const pc of liveHostPeers.values()) {
+    pc.close();
+  }
+
+  liveHostPeers.clear();
+
+  if (liveHostStream) {
+    liveHostStream.getTracks().forEach(track => track.stop());
+  }
+
+  liveHostStream = null;
+  liveHostShowId = null;
+
+  const preview = document.getElementById("liveHostPreview");
+  if (preview) preview.srcObject = null;
+
+  const controls =
+    document.getElementById("liveBroadcastControls");
+
+  if (controls) controls.style.display = "none";
+
+  if (showId) {
+    try {
+      await apiRequest(
+        "/api/live/shows/" +
+        encodeURIComponent(showId) +
+        "/end",
+        { method: "POST" }
+      );
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  await liveLoadShows();
+
+  const message = document.getElementById("liveStartMessage");
+
+  if (message) message.textContent = "Your live broadcast has ended.";
+}
+
+/* LEAVE A SHOW */
+
+async function liveLeaveShow() {
+  if (liveViewerPoll) {
+    clearInterval(liveViewerPoll);
+    liveViewerPoll = null;
+  }
+
+  if (liveViewerPeer) {
+    liveViewerPeer.close();
+    liveViewerPeer = null;
+  }
+
+  const showId = liveViewerShowId;
+
+  liveViewerShowId = null;
+  liveViewerPendingIce = [];
+
+  const video = document.getElementById("liveViewerVideo");
+
+  if (video) video.srcObject = null;
+
+  const stage = document.getElementById("liveViewerStage");
+
+  if (stage) stage.style.display = "none";
+
+  if (showId) {
+    /*
+      The host receives the leave signal and closes that viewer's
+      connection. The host ID is supplied by the active show record.
+    */
+    const active = (window.liveCurrentShows || [])
+      .find(show => String(show.id) === String(showId));
+
+    if (active?.host_id) {
+      try {
+        await liveSendSignal(
+          showId,
+          active.host_id,
+          "leave",
+          {}
+        );
+      } catch (_) {}
+    }
+  }
+}
+
+/* EXPORT LIVE CONTROLS */
+
+window.liveStartBroadcast = liveStartBroadcast;
+window.liveStopBroadcast = liveStopBroadcast;
+window.liveWatchShow = liveWatchShowWithHost;
+window.liveLeaveShow = liveLeaveShow;
+
+/* END WAKAÛNDŪ LIVE WEBRTC ENGINE */
 async function liveLoadShows() {
   const box = document.getElementById("liveShowsList");
   if (!box) return;
@@ -6524,6 +7101,8 @@ async function liveLoadShows() {
   try {
     const data = await apiRequest("/api/live/shows");
     const shows = data.shows || [];
+
+    window.liveCurrentShows = shows;
 
     if (!shows.length) {
       box.textContent = "There are no live shows at the moment.";
@@ -6535,17 +7114,74 @@ async function liveLoadShows() {
         background:#fff;
         color:#071b2e;
         border:1px solid #c69a36;
-        border-radius:10px;
+        border-radius:12px;
         padding:12px;
         margin:10px 0;
       ">
         <strong>🔴 ${socialEscape(show.title || "Live show")}</strong>
         <p>${socialEscape(show.description || "")}</p>
-        <small>Host: ${socialEscape(show.host_name || "Wakaûndū Member")}</small>
-        <p><strong>Status:</strong> ${socialEscape(show.status || "live")}</p>
-        <p>Video streaming is not yet connected.</p>
+        <small>
+          Host: ${socialEscape(show.full_name || "Wakaûndū Member")}
+        </small>
+        <p><strong>LIVE NOW</strong></p>
+
+        <button type="button"
+          class="action"
+          data-live-watch="${socialEscape(show.id)}">
+          Watch Live
+        </button>
+
+        ${
+          String(show.host_id) === String(currentCustomer?.id)
+          ? `<button type="button"
+              class="action"
+              data-live-end="${socialEscape(show.id)}">
+              End Show
+            </button>`
+          : ""
+        }
       </article>
     `).join("");
+
+    box.querySelectorAll("[data-live-watch]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const show = shows.find(item =>
+          String(item.id) === button.dataset.liveWatch
+        );
+
+        if (!show) return;
+
+        try {
+          await liveWatchShow(
+            show.id,
+            show.host_id,
+            show.title
+          );
+        } catch (error) {
+          alert(error.message || "Could not join the live show.");
+        }
+      });
+    });
+
+    box.querySelectorAll("[data-live-end]").forEach(button => {
+      button.addEventListener("click", async () => {
+        if (!confirm("End this live show?")) return;
+
+        try {
+          await apiRequest(
+            "/api/live/shows/" +
+            encodeURIComponent(button.dataset.liveEnd) +
+            "/end",
+            { method: "POST" }
+          );
+
+          await liveLoadShows();
+
+        } catch (error) {
+          alert(error.message || "Could not end the show.");
+        }
+      });
+    });
 
   } catch (error) {
     box.textContent =
