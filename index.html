@@ -5645,6 +5645,97 @@ function socialEscape(value) {
     '"': "&quot;", "'": "&#39;"
   })[char]);
 }
+
+   
+/* =====================================================
+   WAKAÛNDŪ CLOUDINARY UPLOAD
+   ===================================================== */
+
+async function socialCloudinaryUpload(file, token) {
+  if (!file || !token) {
+    throw new Error("Choose a file and sign in first.");
+  }
+
+  const type = String(file.type || "").toLowerCase();
+
+  let category;
+  let resourceType;
+  let limit;
+
+  if (
+    ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(type)
+  ) {
+    category = "image";
+    resourceType = "image";
+    limit = 8 * 1024 * 1024;
+  } else if (
+    ["video/mp4", "video/webm", "video/quicktime"].includes(type)
+  ) {
+    category = "video";
+    resourceType = "video";
+    limit = 30 * 1024 * 1024;
+  } else if (
+    [
+      "audio/mpeg", "audio/mp4", "audio/aac",
+      "audio/ogg", "audio/webm", "audio/wav", "audio/x-wav"
+    ].includes(type)
+  ) {
+    category = "audio";
+    resourceType = "video";
+    limit = 15 * 1024 * 1024;
+  } else {
+    throw new Error("This photo, video or audio format is not supported.");
+  }
+
+  if (!file.size || file.size > limit) {
+    throw new Error("The selected file exceeds the permitted size.");
+  }
+
+  const form = new FormData();
+
+  form.append("file", file);
+  form.append("upload_preset", "wakaundu_social_upload");
+
+  const cloudResponse = await fetch(
+    "https://api.cloudinary.com/v1_1/ebz51vd6/" +
+      resourceType + "/upload",
+    {
+      method: "POST",
+      body: form
+    }
+  );
+
+  const cloud = await cloudResponse.json();
+
+  if (
+    !cloudResponse.ok ||
+    !cloud.secure_url ||
+    !cloud.public_id
+  ) {
+    throw new Error(
+      cloud.error?.message || "Cloudinary upload failed."
+    );
+  }
+
+  const registered = await apiRequest("/api/social/media", {
+    method: "POST",
+    body: JSON.stringify({
+      content_type: type,
+      secure_url: cloud.secure_url,
+      public_id: cloud.public_id,
+      resource_type: cloud.resource_type,
+      format: cloud.format,
+      bytes: cloud.bytes
+    })
+  });
+
+  if (!registered.success || !registered.media?.id) {
+    throw new Error("Cloudinary upload succeeded, but media registration failed.");
+  }
+
+  return registered.media;
+}
+
 /* =====================================================
    WAKAÛNDŪ STORIES — PUBLISH, LOAD AND VIEW
    ===================================================== */
@@ -5676,19 +5767,13 @@ async function socialPublishStory() {
 
   status.textContent = "Uploading your story...";
 
-  try {
-    const uploadResponse = await fetch(
-      API_BASE + "/api/social/media",
-      {
-        method: "POST",
-        headers: {
-          "Authorization": "Bearer " + token,
-          "Content-Type": file.type,
-          "X-File-Name": encodeURIComponent(file.name)
-        },
-        body: file
-      }
-    );
+  try {   
+const uploadedMedia = await socialCloudinaryUpload(file, token);
+const mediaId = uploadedMedia?.id;
+
+if (!mediaId) {
+  throw new Error("The uploaded media was not registered.");
+}
 
     const upload = await uploadResponse.json();
 
@@ -6251,49 +6336,45 @@ async function socialMarkAllRead() {
 }
 
 /* Secure binary upload: do not send media as JSON. */
-document.getElementById("socialUploadButton")?.addEventListener("click", async () => {
-  const file = document.getElementById("socialMediaFile")?.files?.[0];
-  const status = document.getElementById("socialMediaStatus");
-  const output = document.getElementById("socialUploadedMedia");
 
-  if (!file) {
-    status.textContent = "Choose a photo, video or audio file first.";
-    return;
-  }
+document.getElementById("socialUploadButton")?.addEventListener(
+  "click",
+  async () => {
+    const file = document.getElementById("socialMediaFile")?.files?.[0];
+    const status = document.getElementById("socialMediaStatus");
+    const output = document.getElementById("socialUploadedMedia");
 
-  const token = sessionStorage.getItem("wakaunduApiToken");
-  status.textContent = "Uploading securely...";
-  output.textContent = "";
-
-  try {
-    const response = await fetch(API_BASE + "/api/social/media", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + token,
-        "Content-Type": file.type || "application/octet-stream",
-        "X-File-Name": encodeURIComponent(file.name)
-      },
-      body: file
-    });
-
-    const result = await response.json();
-
-    if (!response.ok || result.success === false) {
-      throw new Error(result.message || result.error || "Media upload failed.");
+    if (!file) {
+      status.textContent = "Choose a photo, video or audio file first.";
+      return;
     }
 
-    const mediaId = result.media?.id || result.mediaId || result.id;
-    status.textContent = "Upload completed.";
+    const token = sessionStorage.getItem("wakaunduApiToken");
 
-    if (mediaId) {
-      output.textContent = "Media uploaded. Media reference: " + mediaId;
-    } else {
-      output.textContent = "Upload completed. Server response received.";
+    if (!token) {
+      status.textContent = "Please log in again.";
+      return;
     }
-  } catch (error) {
-    status.textContent = error.message || "Media upload failed.";
+
+    status.textContent = "Uploading to Cloudinary...";
+    output.textContent = "";
+
+    try {
+      const media = await socialCloudinaryUpload(file, token);
+
+      status.textContent = "Upload completed.";
+
+      output.textContent =
+        "Media uploaded. Reference: " + media.id;
+
+      document.getElementById("socialMediaFile").value = "";
+    } catch (error) {
+      status.textContent =
+        error.message || "Media upload failed.";
+    }
   }
-});
+);
+ 
 /* =====================================================
    WAKAÛNDŪ LIVE — MEMBER APPLICATION AND SHOWS
    ===================================================== */
