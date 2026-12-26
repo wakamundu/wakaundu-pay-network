@@ -381,7 +381,7 @@ async function authenticate(request, db, requiredRole = null) {
 async function registerMember(db, data) {
   const fullName = clean(data.fullName || data.full_name, 120);
   const phone = normalizePhone(data.phone);
-  const idType = clean(data.idType || data.id_type, 30).toUpperCase();
+  const idType = clean(data.idType || data.id_type, 40);
   const idNumber = clean(data.idNumber || data.id_number, 60);
   const pin = String(data.pin || "");
 
@@ -389,59 +389,104 @@ async function registerMember(db, data) {
     fail(400, "Enter your full name.");
   }
 
-  if (!["NATIONAL ID", "NATIONAL_ID", "PASSPORT"].includes(idType)) {
+  if (!["NATIONAL ID", "NATIONAL_ID", "PASSPORT"].includes(idType.toUpperCase())) {
     fail(400, "Select National ID or Passport.");
   }
 
-  if (!idNumber) fail(400, "Enter your identification number.");
-  if (!/^\d{4}$/.test(pin)) fail(400, "PIN must contain four digits.");
+  if (!idNumber) {
+    fail(400, "Enter your identification number.");
+  }
 
-  const existing = await db.prepare(`
-    SELECT id
-    FROM wp_members
-    WHERE phone = ?
+  if (!/^\d{4}$/.test(pin)) {
+    fail(400, "PIN must contain four digits.");
+  }
+
+  const existingCustomer = await db.prepare(`
+    SELECT id FROM wp_customers
+    WHERE phone = ? OR id_number = ?
     LIMIT 1
-  `).bind(phone).first();
+  `).bind(phone, idNumber).first();
 
-  if (existing) fail(409, "This phone number is already registered.");
+  const existingMember = await db.prepare(`
+    SELECT id FROM wp_members
+    WHERE phone = ? OR id_number = ?
+    LIMIT 1
+  `).bind(phone, idNumber).first();
+
+  if (existingCustomer || existingMember) {
+    fail(409, "This phone number or ID is already registered.");
+  }
 
   const memberId = "MEM-" + randomHex(8).toUpperCase();
-  const customerId = memberId;
   const authId = "AUTH-" + randomHex(8).toUpperCase();
   const walletId = "WAL-" + randomHex(8).toUpperCase();
+
   const pinData = await hashPin(pin);
   const now = new Date().toISOString();
+  const cleanIdType = idType.toUpperCase().replace("_", " ");
 
   await db.batch([
     db.prepare(`
-      INSERT INTO wp_members
-        (id, full_name, phone, id_type, id_number, status, created_at)
-      VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
+      INSERT INTO wp_customers
+      (
+        id, full_name, phone, id_type, id_number,
+        pin_hash, pin_salt, status, created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
     `).bind(
-      memberId, fullName, phone,
-      idType.replace("_", " "), idNumber, now
+      memberId,
+      fullName,
+      phone,
+      cleanIdType,
+      idNumber,
+      pinData.hash,
+      pinData.salt,
+      now
     ),
 
     db.prepare(`
-      INSERT INTO wp_customers
-        (id, full_name, phone, created_at)
-      VALUES (?, ?, ?, ?)
-    `).bind(customerId, fullName, phone, now),
+      INSERT INTO wp_members
+      (
+        id, full_name, phone, id_type,
+        id_number, status, created_at
+      )
+      VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
+    `).bind(
+      memberId,
+      fullName,
+      phone,
+      cleanIdType,
+      idNumber,
+      now
+    ),
 
     db.prepare(`
       INSERT INTO wp_auth_users
-        (id, member_id, phone, pin_salt, pin_hash, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (
+        id, member_id, role, pin_salt,
+        pin_hash, created_at
+      )
+      VALUES (?, ?, 'member', ?, ?, ?)
     `).bind(
-      authId, memberId, phone,
-      pinData.salt, pinData.hash, now
+      authId,
+      memberId,
+      pinData.salt,
+      pinData.hash,
+      now
     ),
 
     db.prepare(`
       INSERT INTO wp_wallets
-        (wallet_id, member_id, available, savings, locked)
-      VALUES (?, ?, 0, 0, 0)
-    `).bind(walletId, memberId)
+      (
+        wallet_id, member_id, available,
+        savings, locked, created_at
+      )
+      VALUES (?, ?, 0, 0, 0, ?)
+    `).bind(
+      walletId,
+      memberId,
+      now
+    )
   ]);
 
   await audit(
