@@ -6081,7 +6081,6 @@ export default {
       }
 
       const result = await handle(request, env);
-      const result = await handle(request, env);
 
       return workerJson(
         result,
