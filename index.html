@@ -5779,8 +5779,10 @@ async function socialPublishStory() {
     return;
   }
 
-  if (!file.type.startsWith("image/") &&
-      !file.type.startsWith("video/")) {
+  if (
+    !file.type.startsWith("image/") &&
+    !file.type.startsWith("video/")
+  ) {
     status.textContent = "Stories support photos and videos only.";
     return;
   }
@@ -5794,24 +5796,12 @@ async function socialPublishStory() {
 
   status.textContent = "Uploading your story...";
 
-  try {   
-const uploadedMedia = await socialCloudinaryUpload(file, token);
-const mediaId = uploadedMedia?.id;
-
-if (!mediaId) {
-  throw new Error("The uploaded media was not registered.");
-}
-
-    const upload = await uploadResponse.json();
-
-    if (!uploadResponse.ok || upload.success === false) {
-      throw new Error(upload.message || upload.error || "Upload failed.");
-    }
-
-    const mediaId = upload.media?.id || upload.mediaId || upload.id;
+  try {
+    const uploadedMedia = await socialCloudinaryUpload(file, token);
+    const mediaId = uploadedMedia?.id;
 
     if (!mediaId) {
-      throw new Error("Upload completed but no media ID was returned.");
+      throw new Error("Uploaded media was not registered.");
     }
 
     const result = await apiRequest("/api/social/stories", {
@@ -5830,7 +5820,8 @@ if (!mediaId) {
     await socialLoadStories();
 
   } catch (error) {
-    status.textContent = error.message || "Could not publish story.";
+    status.textContent =
+      error.message || "Could not publish story.";
   }
 }
 
