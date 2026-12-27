@@ -5338,7 +5338,6 @@ async function handle(request, env) {
   if (!db) {
     fail(503, "D1 database binding DB is not configured.");
   }
-  await ensureWakaunduLiveTables(db);
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
