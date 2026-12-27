@@ -1067,25 +1067,59 @@ async function changeMemberAccountStatus(memberId, status) {
   await loadMembers();
 }
 
+
 async function deleteMemberAccount(memberId) {
   if (staffRole !== "ceo") {
     throw new Error("Only the CEO can delete member accounts.");
   }
 
+  const reason = prompt(
+    "PREPARE ACCOUNT DELETION\n\nEnter the reason for deleting member " +
+    memberId + ":"
+  );
+
+  if (reason === null) return;
+
+  if (reason.trim().length < 5) {
+    throw new Error("Enter a deletion reason of at least 5 characters.");
+  }
+
+  const typedId = prompt(
+    "FINAL VERIFICATION\n\nType the exact Member ID to confirm deletion:\n" +
+    memberId
+  );
+
+  if (typedId === null) return;
+
+  if (typedId.trim() !== memberId) {
+    throw new Error(
+      "Member ID confirmation did not match. Nothing was deleted."
+    );
+  }
+
   const confirmed = confirm(
-    "Mark this account as DELETED?\n\n" +
-    "The member will lose access. Financial and audit records will be preserved."
+    "FINAL CEO CONFIRMATION\n\nDelete member account " + memberId + "?\n\n" +
+    "The member will lose access and all active sessions will be revoked.\n\n" +
+    "Wallet balances, transactions, Chama records and audit history will be preserved.\n\n" +
+    "Normal reactivation will not be allowed."
   );
 
   if (!confirmed) return;
 
   await api("/api/admin/members/delete", {
     method: "POST",
-    body: JSON.stringify({ memberId })
+    body: JSON.stringify({
+      memberId,
+      confirmMemberId: typedId.trim(),
+      reason: reason.trim()
+    })
   });
+
+  alert("Account deleted. Financial and audit records were preserved.");
 
   await loadMembers();
 }
+
 /* PIN RECOVERY — USE THE WORKER'S REAL ROUTES */
 async function loadPinRequests() {
   if (!["ceo", "md"].includes(staffRole)) {
