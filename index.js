@@ -512,24 +512,52 @@ async function registerMember(db, data) {
 }
 
 /* -------------------- MEMBER LOGIN -------------------- */
-
 async function memberLogin(db, data) {
-  const phone = normalizePhone(data.phone);
+  // Original Pasted text 2 phone handling
+  const phone = clean(data.phone, 30).replace(/[\s()-]/g, "");
+  const digits = phone.replace(/\D/g, "");
+  let canonical = digits;
+
+  if (digits.startsWith("0") && digits.length === 10) {
+    canonical = "254" + digits.slice(1);
+  } else if (
+    (digits.startsWith("7") || digits.startsWith("1")) &&
+    digits.length === 9
+  ) {
+    canonical = "254" + digits;
+  }
+
+  const phoneCandidates = [...new Set([
+    phone,
+    digits,
+    canonical,
+    canonical ? "+" + canonical : "",
+    canonical.startsWith("254") ? "0" + canonical.slice(3) : "",
+    canonical.startsWith("254") ? canonical.slice(3) : ""
+  ].filter(Boolean))];
+
   const pin = String(data.pin || "");
 
   if (!/^\d{4}$/.test(pin)) {
     fail(400, "Enter your four-digit PIN.");
   }
 
+  const placeholders = phoneCandidates.map(() => "?").join(", ");
+
   const member = await db.prepare(`
     SELECT m.id, m.full_name, m.phone, m.status,
            a.pin_salt, a.pin_hash
     FROM wp_members m
     INNER JOIN wp_auth_users a ON a.member_id = m.id
-    WHERE m.phone = ?
+    WHERE m.phone IN (${placeholders})
     LIMIT 1
-  `).bind(phone).first();
-     if (!member || !await verifyPin(pin, member.pin_salt, member.pin_hash)) {
+  `).bind(...phoneCandidates).first();
+
+  if (!member || !await verifyPin(
+    pin,
+    member.pin_salt,
+    member.pin_hash
+  )) {
     fail(401, "Incorrect phone number or PIN.");
   }
 
@@ -543,7 +571,7 @@ async function memberLogin(db, data) {
     db,
     { member_id: member.id, role: "member" },
     "MEMBER_LOGIN",
-    { phone }
+    { phone: member.phone }
   );
 
   return {
