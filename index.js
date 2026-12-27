@@ -2695,15 +2695,16 @@ async function verifyPin(pin, salt, expectedHash) {
 
   const saltCandidates = [];
 
-  // Original format: hexadecimal text representing random bytes.
+  // Original working format: hexadecimal salt converted to bytes.
   if (/^(?:[0-9a-fA-F]{2})+$/.test(salt)) {
     const pairs = salt.match(/.{2}/g);
+
     saltCandidates.push(
       Uint8Array.from(pairs.map(x => parseInt(x, 16)))
     );
   }
 
-  // Compatibility format: salt stored and used as ordinary text.
+  // Preserve compatibility with accounts using text salts.
   saltCandidates.push(encoder.encode(salt));
 
   const key = await crypto.subtle.importKey(
@@ -2714,9 +2715,10 @@ async function verifyPin(pin, salt, expectedHash) {
     ["deriveBits"]
   );
 
-  // Support the original and newer iteration counts.
+  // Check the original 100,000 format first.
+  // Retain 210,000 compatibility.
   for (const saltBytes of saltCandidates) {
-    for (const iterations of [210000, 100000]) {
+    for (const iterations of [100000, 210000]) {
       const bits = await crypto.subtle.deriveBits(
         {
           name: "PBKDF2",
@@ -2740,6 +2742,7 @@ async function verifyPin(pin, salt, expectedHash) {
 
   return false;
 }
+
 /* =========================================================
    C. STAFF LOGIN
    ========================================================= */
