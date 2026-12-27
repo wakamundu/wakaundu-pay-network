@@ -2534,46 +2534,65 @@ async function ensureCoreTables(db) {
     await db.prepare(statement).run();
   }
 }
-
 /* =========================================================
    B. LEGACY PIN HASH COMPATIBILITY
    ========================================================= */
-
 async function verifyPin(pin, salt, expectedHash) {
-  const suppliedPin = String(pin ?? "");
+  pin = String(pin ?? "");
+  salt = String(salt ?? "");
+  expectedHash = String(expectedHash ?? "");
 
-  async function derive(iterations) {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(suppliedPin),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
-        salt: encoder.encode(String(salt)),
-        iterations,
-        hash: "SHA-256"
-      },
-      key,
-      256
-    );
-
-    return Array.from(new Uint8Array(bits))
-      .map(b => b.toString(16).padStart(2, "0"))
-      .join("");
+  if (!/^\d{4}$/.test(pin) || !salt || !expectedHash) {
+    return false;
   }
 
-  const currentHash = await derive(210000);
-  if (equal(currentHash, expectedHash)) return true;
+  const saltCandidates = [];
 
-  const legacyHash = await derive(100000);
-  return equal(legacyHash, expectedHash);
+  // Original format: hexadecimal text representing random bytes.
+  if (/^(?:[0-9a-fA-F]{2})+$/.test(salt)) {
+    const pairs = salt.match(/.{2}/g);
+    saltCandidates.push(
+      Uint8Array.from(pairs.map(x => parseInt(x, 16)))
+    );
+  }
+
+  // Compatibility format: salt stored and used as ordinary text.
+  saltCandidates.push(encoder.encode(salt));
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(pin),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  // Support the original and newer iteration counts.
+  for (const saltBytes of saltCandidates) {
+    for (const iterations of [100000, 210000]) {
+      const bits = await crypto.subtle.deriveBits(
+        {
+          name: "PBKDF2",
+          salt: saltBytes,
+          iterations,
+          hash: "SHA-256"
+        },
+        key,
+        256
+      );
+
+      const actualHash = Array.from(new Uint8Array(bits))
+        .map(b => b.toString(16).padStart(2, "0"))
+        .join("");
+
+      if (equal(actualHash, expectedHash)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
-
 /* =========================================================
    C. STAFF LOGIN
    ========================================================= */
