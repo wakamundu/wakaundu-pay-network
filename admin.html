@@ -1004,7 +1004,48 @@ async function loadMembers() {
       { label: "Account Status", value: r => r.status || "—" },
       { label: "Available", value: r => money(r.available) },
       { label: "Savings", value: r => money(r.savings) },
-      { label: "Locked", value: r => money(r.locked) }
+      { label: "Locked", value: r => money(r.locked) },
+      {
+        label: "Account Management",
+        render: r => {
+          const id = r.id || r.member_id;
+          const status = String(r.status || "").toUpperCase();
+
+          if (!id) return "—";
+
+          if (status === "DELETED") {
+            return "Deleted — locked";
+          }
+
+          let actions = "";
+
+          if (status === "ACTIVE") {
+            actions += actionButton(
+              "Suspend",
+              "member-suspend",
+              id,
+              'class="secondary"'
+            );
+          } else {
+            actions += actionButton(
+              "Reactivate",
+              "member-activate",
+              id
+            );
+          }
+
+          if (staffRole === "ceo") {
+            actions += actionButton(
+              "Prepare / Delete",
+              "member-delete",
+              id,
+              'class="danger"'
+            );
+          }
+
+          return actions;
+        }
+      }
     ]);
 
     setStatus(
@@ -1016,6 +1057,7 @@ async function loadMembers() {
     setStatus("membersStatus", error.message, "error");
   }
 }
+
 async function changeMemberAccountStatus(memberId, status) {
   await api("/api/admin/members/status", {
     method: "POST",
