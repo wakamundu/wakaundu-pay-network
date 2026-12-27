@@ -828,33 +828,6 @@ async function refreshMonitoring() {
   }
 }
 
-/* MEMBER MANAGEMENT — CEO ROUTE */
-
-async function loadMembers() {
-  if (staffRole !== "ceo") {
-    setStatus("membersStatus", "Member-wide management is restricted to CEO access.", "error");
-    return;
-  }
-
-  setStatus("membersStatus", "Loading member accounts...");
-
-  try {
-    const data = await api("/api/ceo/members");
-    const rows = records(data, "members");
-
-    renderTable("membersStatus", rows, [
-      { label: "Member ID", value: r => r.id || r.member_id },
-      { label: "Member", value: r => r.full_name || r.name },
-      { label: "Phone", value: r => r.phone },
-      { label: "Status", value: r => r.status },
-      { label: "Available", value: r => money(r.available) },
-      { label: "Savings", value: r => money(r.savings) }
-    ]);
-  } catch (error) {
-    setStatus("membersStatus", error.message, "error");
-  }
-}
-
 /* CHAMA MANAGEMENT */
 
 async function loadChama() {
@@ -1010,49 +983,154 @@ async function sendCareReply() {
   el("careReply").value = "";
   await openCareConversation(currentConversationId);
 }
+/* MEMBER MANAGEMENT — CONNECT TO EXISTING WORKER ROUTE */
 
-/* PIN RECOVERY — CEO ONLY */
-
-async function loadPinRequests() {
-  if (staffRole !== "ceo") {
-    setStatus("pinStatus", "PIN recovery management is restricted to CEO.", "error");
+async function loadMembers() {
+  if (!["ceo", "md"].includes(staffRole)) {
+    setStatus("membersStatus", "Management sign-in required.", "error");
     return;
   }
 
+  setStatus("membersStatus", "Loading member accounts...");
+
   try {
-    const data = await api("/api/ceo/pin-recovery/requests");
+    const data = await api("/api/members");
+    const rows = records(data, "members");
+
+    renderTable("membersList", rows, [
+      { label: "Member ID", value: r => r.id || r.member_id },
+      { label: "Full Name", value: r => r.full_name || r.name },
+      { label: "Phone", value: r => r.phone },
+      { label: "Account Status", value: r => r.status || "—" },
+      { label: "Available", value: r => money(r.available) },
+      { label: "Savings", value: r => money(r.savings) },
+      { label: "Locked", value: r => money(r.locked) }
+    ]);
+
+    setStatus(
+      "membersStatus",
+      rows.length + " member accounts loaded from the database.",
+      "ok"
+    );
+  } catch (error) {
+    setStatus("membersStatus", error.message, "error");
+  }
+}
+async function changeMemberAccountStatus(memberId, status) {
+  await api("/api/admin/members/status", {
+    method: "POST",
+    body: JSON.stringify({ memberId, status })
+  });
+
+  await loadMembers();
+}
+
+async function deleteMemberAccount(memberId) {
+  if (staffRole !== "ceo") {
+    throw new Error("Only the CEO can delete member accounts.");
+  }
+
+  const confirmed = confirm(
+    "Mark this account as DELETED?\n\n" +
+    "The member will lose access. Financial and audit records will be preserved."
+  );
+
+  if (!confirmed) return;
+
+  await api("/api/admin/members/delete", {
+    method: "POST",
+    body: JSON.stringify({ memberId })
+  });
+
+  await loadMembers();
+}
+/* PIN RECOVERY — USE THE WORKER'S REAL ROUTES */
+
+async function loadPinRequests() {
+  if (!["ceo", "md"].includes(staffRole)) {
+    setStatus("pinStatus", "Management sign-in required.", "error");
+    return;
+  }
+
+  setStatus("pinStatus", "Loading PIN recovery requests...");
+
+  try {
+    const data = await api("/api/pin/recovery/requests");
     const rows = records(data, "requests");
 
-    renderTable("pinRequests", rows, [
-      { label: "Request ID", value: r => r.id },
-      { label: "Member", value: r => r.full_name || r.member_name || r.member_id },
-      { label: "Phone", value: r => r.phone },
-      { label: "Status", value: r => r.status },
-      { label: "Requested", value: r => r.requested_at },
-      {
-        label: "Decision",
-        render: r => {
-          if (String(r.status).toUpperCase() !== "PENDING") return safe(r.status);
+    renderTable("membersList", rows, [
+  { label: "Member ID", value: r => r.id || r.member_id },
+  { label: "Full Name", value: r => r.full_name || r.name },
+  { label: "Phone", value: r => r.phone },
+  { label: "Status", value: r => r.status || "—" },
+  { label: "Available", value: r => money(r.available) },
+  { label: "Savings", value: r => money(r.savings) },
+  { label: "Locked", value: r => money(r.locked) },
+  {
+    label: "Account Actions",
+    render: r => {
+      const id = r.id || r.member_id;
+      const status = String(r.status || "").toUpperCase();
+
+      if (status === "DELETED") return "Deleted";
+
+      let html = "";
+
+      if (status === "ACTIVE") {
+        html += actionButton("Suspend", "member-suspend", id,
+          'class="secondary"');
+      } else {
+        html += actionButton("Activate", "member-activate", id);
+      }
+
+      if (staffRole === "ceo") {
+        html += actionButton("Delete", "member-delete", id,
+          'class="secondary"');
+      }
+
+      return html;
+    }
+  }
+]);
+
+          // Only CEO can approve or reject recovery requests in this portal.
+          if (staffRole !== "ceo") {
+            return "Awaiting CEO review";
+          }
+
           return actionButton("Approve request", "pin-approve", r.id) +
-            actionButton("Reject", "pin-reject", r.id, 'class="secondary"');
+            actionButton(
+              "Reject",
+              "pin-reject",
+              r.id,
+              'class="secondary"'
+            );
         }
       }
     ]);
 
-    setStatus("pinStatus", rows.length + " recovery requests loaded.", "ok");
+    setStatus(
+      "pinStatus",
+      rows.length + " recovery requests loaded.",
+      "ok"
+    );
   } catch (error) {
     setStatus("pinStatus", error.message, "error");
   }
 }
 
 async function decidePinRequest(id, decision) {
-  await api(
-    "/api/ceo/pin-recovery/requests/" + encodeURIComponent(id) + "/decision",
-    {
-      method: "POST",
-      body: JSON.stringify({ decision })
-    }
-  );
+  if (staffRole !== "ceo") {
+    throw new Error("Only the CEO can approve or reject PIN recovery requests.");
+  }
+
+  await api("/api/pin/recovery/decision", {
+    method: "POST",
+    body: JSON.stringify({
+      requestId: id,
+      decision: decision
+    })
+  });
 
   await loadPinRequests();
 }
@@ -1190,6 +1268,17 @@ document.addEventListener("click", async event => {
   button.disabled = true;
 
   try {
+    if (action === "member-activate") {
+  await changeMemberAccountStatus(id, "ACTIVE");
+}
+
+if (action === "member-suspend") {
+  await changeMemberAccountStatus(id, "SUSPENDED");
+}
+
+if (action === "member-delete") {
+  await deleteMemberAccount(id);
+}
     if (action === "chama-members") await loadChamaMembers(id);
     if (action === "chama-contributions") await loadChamaContributions(id);
     if (action === "chama-approve") await decideChamaMembership(id, "APPROVED");
