@@ -1095,31 +1095,6 @@ async function loadPinRequests() {
     setStatus("pinStatus", error.message, "error");
   }
 }
-// Only CEO can approve or reject recovery requests in this portal.
-          if (staffRole !== "ceo") {
-            return "Awaiting CEO review";
-          }
-
-          return actionButton("Approve request", "pin-approve", r.id) +
-            actionButton(
-              "Reject",
-              "pin-reject",
-              r.id,
-              'class="secondary"'
-            );
-        }
-      }
-    ]);
-
-    setStatus(
-      "pinStatus",
-      rows.length + " recovery requests loaded.",
-      "ok"
-    );
-  } catch (error) {
-    setStatus("pinStatus", error.message, "error");
-  }
-}
 
 async function decidePinRequest(id, decision) {
   if (staffRole !== "ceo") {
