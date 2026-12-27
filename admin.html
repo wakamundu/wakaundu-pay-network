@@ -1045,7 +1045,6 @@ async function deleteMemberAccount(memberId) {
   await loadMembers();
 }
 /* PIN RECOVERY — USE THE WORKER'S REAL ROUTES */
-
 async function loadPinRequests() {
   if (!["ceo", "md"].includes(staffRole)) {
     setStatus("pinStatus", "Management sign-in required.", "error");
@@ -1058,42 +1057,45 @@ async function loadPinRequests() {
     const data = await api("/api/pin/recovery/requests");
     const rows = records(data, "requests");
 
-    renderTable("membersList", rows, [
-  { label: "Member ID", value: r => r.id || r.member_id },
-  { label: "Full Name", value: r => r.full_name || r.name },
-  { label: "Phone", value: r => r.phone },
-  { label: "Status", value: r => r.status || "—" },
-  { label: "Available", value: r => money(r.available) },
-  { label: "Savings", value: r => money(r.savings) },
-  { label: "Locked", value: r => money(r.locked) },
-  {
-    label: "Account Actions",
-    render: r => {
-      const id = r.id || r.member_id;
-      const status = String(r.status || "").toUpperCase();
+    renderTable("pinRequests", rows, [
+      { label: "Request ID", value: r => r.id },
+      { label: "Member ID", value: r => r.member_id },
+      { label: "Full Name", value: r => r.full_name || "—" },
+      { label: "Phone", value: r => r.phone },
+      { label: "Requested", value: r => r.requested_at },
+      { label: "Status", value: r => r.status || "PENDING" },
+      {
+        label: "Decision",
+        render: r => {
+          if (String(r.status || "").toUpperCase() !== "PENDING") {
+            return safe(r.status || "—");
+          }
 
-      if (status === "DELETED") return "Deleted";
+          if (staffRole !== "ceo") {
+            return "Awaiting CEO review";
+          }
 
-      let html = "";
-
-      if (status === "ACTIVE") {
-        html += actionButton("Suspend", "member-suspend", id,
-          'class="secondary"');
-      } else {
-        html += actionButton("Activate", "member-activate", id);
+          return actionButton("Approve request", "pin-approve", r.id) +
+            actionButton(
+              "Reject",
+              "pin-reject",
+              r.id,
+              'class="secondary"'
+            );
+        }
       }
+    ]);
 
-      if (staffRole === "ceo") {
-        html += actionButton("Delete", "member-delete", id,
-          'class="secondary"');
-      }
-
-      return html;
-    }
+    setStatus(
+      "pinStatus",
+      rows.length + " recovery request(s) loaded.",
+      "ok"
+    );
+  } catch (error) {
+    setStatus("pinStatus", error.message, "error");
   }
-]);
-
-          // Only CEO can approve or reject recovery requests in this portal.
+}
+// Only CEO can approve or reject recovery requests in this portal.
           if (staffRole !== "ceo") {
             return "Awaiting CEO review";
           }
