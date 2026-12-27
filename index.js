@@ -2145,14 +2145,35 @@ async function updateMemberAccountStatus(db, session, data) {
 async function softDeleteMemberAccount(db, session, data) {
   requireCEO(session);
 
-  const memberId = clean(data.memberId || data.member_id, 100);
+  const memberId = clean(
+    data.memberId || data.member_id,
+    100
+  );
+
+  const confirmMemberId = clean(
+    data.confirmMemberId || data.confirm_member_id,
+    100
+  );
+
+  const reason = clean(
+    data.reason || data.deletionReason,
+    500
+  );
 
   if (!memberId) {
     fail(400, "Member ID is required.");
   }
 
+  if (!reason || reason.length < 5) {
+    fail(400, "Enter a deletion reason of at least 5 characters.");
+  }
+
+  if (confirmMemberId !== memberId) {
+    fail(400, "The typed confirmation must exactly match the member ID.");
+  }
+
   const member = await db.prepare(`
-    SELECT id, status
+    SELECT id, full_name, phone, status
     FROM wp_members
     WHERE id = ?
     LIMIT 1
@@ -2162,37 +2183,48 @@ async function softDeleteMemberAccount(db, session, data) {
     fail(404, "Member account not found.");
   }
 
-  if (String(member.status).toUpperCase() === "DELETED") {
+  if (String(member.status || "").toUpperCase() === "DELETED") {
     fail(409, "This account is already deleted.");
   }
 
-  await db.prepare(`
-    UPDATE wp_members
-    SET status = 'DELETED'
-    WHERE id = ?
-  `).bind(memberId).run();
+  const deletedAt = new Date().toISOString();
 
-  // Revoke every active session for this member.
-  await db.prepare(`
-    DELETE FROM wp_sessions
-    WHERE member_id = ?
-  `).bind(memberId).run();
+  await db.batch([
+    db.prepare(`
+      UPDATE wp_members
+      SET status = 'DELETED'
+      WHERE id = ?
+    `).bind(memberId),
 
-  // Keep wallets, transactions, Chama records and audit history.
+    db.prepare(`
+      DELETE FROM wp_sessions
+      WHERE member_id = ?
+    `).bind(memberId)
+  ]);
+
   await audit(
     db,
     session,
     "MEMBER_ACCOUNT_SOFT_DELETED",
-    { memberId }
+    {
+      memberId,
+      memberName: clean(member.full_name, 120),
+      previousStatus: clean(member.status, 30),
+      reason,
+      deletedAt,
+      deletionType: "SOFT_DELETE"
+    }
   );
 
   return {
     success: true,
-    message: "Account marked as deleted. Financial and audit records were preserved.",
+    message: "Account deleted from active service. Financial and audit records were preserved.",
     memberId,
-    status: "DELETED"
+    status: "DELETED",
+    deletedAt
   };
 }
+
 /* -------------------- STAFF WORKFLOW OVERSIGHT -------------------- */
 
 async function getWorkflowOversight(db, session) {
