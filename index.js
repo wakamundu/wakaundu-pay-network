@@ -605,7 +605,15 @@ function requireStaff(session) {
   }
   return session;
 }
+function requireCEO(session) {
+  requireStaff(session);
 
+  if (session.role !== "ceo") {
+    fail(403, "Only the CEO can perform this action.");
+  }
+
+  return session;
+}
 function requireMember(session) {
   if (!session || session.role !== "member") {
     fail(403, "Member account required.");
@@ -1408,7 +1416,7 @@ async function listPinRecoveryRequests(db, session) {
 /* -------------------- STAFF DECISION ON PIN RECOVERY -------------------- */
 
 async function decidePinRecovery(db, session, data) {
-  requireStaff(session);
+  requireCEO(session);
 
   const requestId = clean(data.requestId || data.id, 100);
   const decision = String(data.decision || data.status || "").toUpperCase();
@@ -2073,7 +2081,118 @@ async function getAllMembers(db, session) {
 
   return result.results || [];
 }
+/* -------------------- MEMBER ACCOUNT STATUS MANAGEMENT -------------------- */
 
+async function updateMemberAccountStatus(db, session, data) {
+  requireStaff(session);
+
+  const memberId = clean(data.memberId || data.member_id, 100);
+  const status = String(data.status || "").toUpperCase();
+
+  if (!memberId) {
+    fail(400, "Member ID is required.");
+  }
+
+  if (!["ACTIVE", "SUSPENDED"].includes(status)) {
+    fail(400, "Status must be ACTIVE or SUSPENDED.");
+  }
+
+  const member = await db.prepare(`
+    SELECT id, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!member) {
+    fail(404, "Member account not found.");
+  }
+
+  if (String(member.status).toUpperCase() === "DELETED") {
+    fail(409, "A deleted account cannot be reactivated.");
+  }
+
+  await db.prepare(`
+    UPDATE wp_members
+    SET status = ?
+    WHERE id = ?
+  `).bind(status, memberId).run();
+
+  if (status !== "ACTIVE") {
+    await db.prepare(`
+      DELETE FROM wp_sessions
+      WHERE member_id = ?
+    `).bind(memberId).run();
+  }
+
+  await audit(
+    db,
+    session,
+    "MEMBER_ACCOUNT_" + status,
+    { memberId }
+  );
+
+  return {
+    success: true,
+    message: "Member account " + status.toLowerCase() + ".",
+    memberId,
+    status
+  };
+}
+
+/* -------------------- CEO-ONLY SOFT ACCOUNT DELETION -------------------- */
+
+async function softDeleteMemberAccount(db, session, data) {
+  requireCEO(session);
+
+  const memberId = clean(data.memberId || data.member_id, 100);
+
+  if (!memberId) {
+    fail(400, "Member ID is required.");
+  }
+
+  const member = await db.prepare(`
+    SELECT id, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!member) {
+    fail(404, "Member account not found.");
+  }
+
+  if (String(member.status).toUpperCase() === "DELETED") {
+    fail(409, "This account is already deleted.");
+  }
+
+  await db.prepare(`
+    UPDATE wp_members
+    SET status = 'DELETED'
+    WHERE id = ?
+  `).bind(memberId).run();
+
+  // Revoke every active session for this member.
+  await db.prepare(`
+    DELETE FROM wp_sessions
+    WHERE member_id = ?
+  `).bind(memberId).run();
+
+  // Keep wallets, transactions, Chama records and audit history.
+  await audit(
+    db,
+    session,
+    "MEMBER_ACCOUNT_SOFT_DELETED",
+    { memberId }
+  );
+
+  return {
+    success: true,
+    message: "Account marked as deleted. Financial and audit records were preserved.",
+    memberId,
+    status: "DELETED"
+  };
+}
 /* -------------------- STAFF WORKFLOW OVERSIGHT -------------------- */
 
 async function getWorkflowOversight(db, session) {
@@ -2597,7 +2716,7 @@ async function verifyPin(pin, salt, expectedHash) {
 
   // Support the original and newer iteration counts.
   for (const saltBytes of saltCandidates) {
-    for (const iterations of [100000, 210000]) {
+    for (const iterations of [210000, 100000]) {
       const bits = await crypto.subtle.deriveBits(
         {
           name: "PBKDF2",
@@ -6021,7 +6140,21 @@ if (liveReviewMatch && method === "POST") {
       oversight: await getWorkflowOversight(db, session)
     };
   }
+/* -------------------- MEMBER ACCOUNT STATUS ACTIONS -------------------- */
 
+if (
+  method === "POST" &&
+  path === "/api/admin/members/status"
+) {
+  return updateMemberAccountStatus(db, session, data);
+}
+
+if (
+  method === "POST" &&
+  path === "/api/admin/members/delete"
+) {
+  return softDeleteMemberAccount(db, session, data);
+}
   /* -------------------- PRIVATE MEMBER CHAT -------------------- */
 
   if (
