@@ -1219,8 +1219,11 @@ async function loadOversight() {
 async function refreshAll() {
   await refreshMonitoring();
 
-  if (staffRole === "ceo") {
+  if (["ceo", "md"].includes(staffRole)) {
     await loadMembers();
+  }
+
+  if (staffRole === "ceo") {
     await loadPinRequests();
   }
 
