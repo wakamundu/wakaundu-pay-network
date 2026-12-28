@@ -422,8 +422,6 @@ async function authenticate(request, db, requiredRole = null) {
 }
 
 /* -------------------- MEMBER REGISTRATION -------------------- */
-
-
 async function registerMember(db, data) {
   const fullName = clean(data.fullName || data.full_name, 120);
   const phone = normalizePhone(data.phone);
@@ -5899,8 +5897,7 @@ if (liveReviewMatch && method === "POST") {
   );
 }
 /* END WAKAÛNDŪ LIVE ROUTES */
-
-  /* -------------------- LOGOUT -------------------- */
+    /* -------------------- LOGOUT -------------------- */
 
   if (
     method === "POST" &&
@@ -5908,8 +5905,8 @@ if (liveReviewMatch && method === "POST") {
   ) {
     await db.prepare(`
       DELETE FROM wp_sessions
-      WHERE id = ?
-    `).bind(session.id).run();
+      WHERE token_hash = ?
+    `).bind(session.token_hash).run();
 
     await audit(db, session, "LOGOUT", {});
 
