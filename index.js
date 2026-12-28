@@ -3051,7 +3051,24 @@ async function ensureSocialTables(db) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS wp_social_reports (
+      id TEXT PRIMARY KEY,
+      post_id TEXT NOT NULL,
+      reporter_id TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      details TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      created_at TEXT NOT NULL,
+      reviewed_by TEXT,
+      reviewed_at TEXT,
+      review_note TEXT
+    )`,
 
+    `CREATE INDEX IF NOT EXISTS idx_social_reports_status
+      ON wp_social_reports(status, created_at)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_reports_post
+      ON wp_social_reports(post_id, status)`,
     `CREATE TABLE IF NOT EXISTS wp_social_comments (
       id TEXT PRIMARY KEY,
       post_id TEXT NOT NULL,
@@ -3186,7 +3203,15 @@ async function ensureSocialCompatibilityColumns(db) {
     UPDATE wp_social_posts
     SET updated_at = COALESCE(updated_at, created_at)
   `).run();
-
+  // Social post moderation.
+  // Existing posts remain visible; new posts explicitly start as PENDING.
+  await ensureSocialColumn(
+    db, "wp_social_posts", "status",
+    "TEXT NOT NULL DEFAULT 'APPROVED'"
+  );
+  await ensureSocialColumn(db, "wp_social_posts", "moderated_by", "TEXT");
+  await ensureSocialColumn(db, "wp_social_posts", "moderated_at", "TEXT");
+  await ensureSocialColumn(db, "wp_social_posts", "moderation_note", "TEXT");
   // Notifications: support both naming conventions.
   await ensureSocialColumn(db, "wp_social_notifications", "actor_id", "TEXT");
   await ensureSocialColumn(db, "wp_social_notifications", "notification_type", "TEXT");
@@ -3905,6 +3930,354 @@ async function socialListStories(db, session) {
   };
 }
 /* =========================================================
+   SOCIAL NETWORK — STAFF MODERATION
+   CEO AND MD ONLY
+   ========================================================= */
+
+async function socialAdminSummary(db, session) {
+  requireStaff(session);
+
+  const posts = await db.prepare(`
+    SELECT
+      COUNT(*) AS total,
+      SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+      SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected
+    FROM wp_social_posts
+  `).first();
+
+  const reports = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM wp_social_reports
+    WHERE status = 'OPEN'
+  `).first();
+
+  const members = await db.prepare(`
+    SELECT
+      COUNT(*) AS total,
+      SUM(CASE WHEN UPPER(status) = 'ACTIVE' THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN UPPER(status) <> 'ACTIVE'
+        AND UPPER(status) <> 'DELETED' THEN 1 ELSE 0 END) AS inactive
+    FROM wp_members
+    WHERE UPPER(status) <> 'DELETED'
+  `).first();
+
+  return {
+    success: true,
+    posts: {
+      total: Number(posts?.total || 0),
+      pending: Number(posts?.pending || 0),
+      approved: Number(posts?.approved || 0),
+      rejected: Number(posts?.rejected || 0)
+    },
+    reports: {
+      open: Number(reports?.total || 0)
+    },
+    members: {
+      total: Number(members?.total || 0),
+      active: Number(members?.active || 0),
+      inactive: Number(members?.inactive || 0)
+    }
+  };
+}
+
+async function socialAdminListPosts(db, session, url) {
+  requireStaff(session);
+
+  const status = clean(
+    url.searchParams.get("status") || "PENDING",
+    20
+  ).toUpperCase();
+
+  if (!["PENDING", "APPROVED", "REJECTED", "ALL"].includes(status)) {
+    fail(400, "Invalid social post status.");
+  }
+
+  const limitValue = Number(url.searchParams.get("limit") || 25);
+  const limit = Math.max(1, Math.min(50, limitValue || 25));
+
+  const before = clean(url.searchParams.get("before"), 80);
+
+  let result;
+
+  if (status === "ALL") {
+    if (before) {
+      result = await db.prepare(`
+        SELECT
+          p.id, p.member_id, m.full_name, m.phone,
+          p.content, p.media_id, p.status,
+          p.created_at, p.moderated_at,
+          p.moderation_note,
+          (
+            SELECT COUNT(*) FROM wp_social_reports r
+            WHERE r.post_id = p.id AND r.status = 'OPEN'
+          ) AS report_count
+        FROM wp_social_posts p
+        LEFT JOIN wp_members m ON m.id = p.member_id
+        WHERE p.created_at < ?
+        ORDER BY p.created_at DESC
+        LIMIT ?
+      `).bind(before, limit).all();
+    } else {
+      result = await db.prepare(`
+        SELECT
+          p.id, p.member_id, m.full_name, m.phone,
+          p.content, p.media_id, p.status,
+          p.created_at, p.moderated_at,
+          p.moderation_note,
+          (
+            SELECT COUNT(*) FROM wp_social_reports r
+            WHERE r.post_id = p.id AND r.status = 'OPEN'
+          ) AS report_count
+        FROM wp_social_posts p
+        LEFT JOIN wp_members m ON m.id = p.member_id
+        ORDER BY p.created_at DESC
+        LIMIT ?
+      `).bind(limit).all();
+    }
+  } else {
+    if (before) {
+      result = await db.prepare(`
+        SELECT
+          p.id, p.member_id, m.full_name, m.phone,
+          p.content, p.media_id, p.status,
+          p.created_at, p.moderated_at,
+          p.moderation_note,
+          (
+            SELECT COUNT(*) FROM wp_social_reports r
+            WHERE r.post_id = p.id AND r.status = 'OPEN'
+          ) AS report_count
+        FROM wp_social_posts p
+        LEFT JOIN wp_members m ON m.id = p.member_id
+        WHERE p.status = ? AND p.created_at < ?
+        ORDER BY p.created_at DESC
+        LIMIT ?
+      `).bind(status, before, limit).all();
+    } else {
+      result = await db.prepare(`
+        SELECT
+          p.id, p.member_id, m.full_name, m.phone,
+          p.content, p.media_id, p.status,
+          p.created_at, p.moderated_at,
+          p.moderation_note,
+          (
+            SELECT COUNT(*) FROM wp_social_reports r
+            WHERE r.post_id = p.id AND r.status = 'OPEN'
+          ) AS report_count
+        FROM wp_social_posts p
+        LEFT JOIN wp_members m ON m.id = p.member_id
+        WHERE p.status = ?
+        ORDER BY p.created_at DESC
+        LIMIT ?
+      `).bind(status, limit).all();
+    }
+  }
+
+  return {
+    success: true,
+    posts: result.results || [],
+    limit
+  };
+}
+
+async function socialAdminDecidePost(db, session, body) {
+  requireStaff(session);
+
+  const postId = clean(body.post_id, 100);
+  const decision = clean(body.decision, 20).toUpperCase();
+  const note = clean(body.note, 500);
+
+  if (!postId) fail(400, "Post ID is required.");
+
+  if (!["APPROVED", "REJECTED"].includes(decision)) {
+    fail(400, "Choose APPROVED or REJECTED.");
+  }
+
+  const post = await db.prepare(`
+    SELECT id, member_id, status
+    FROM wp_social_posts
+    WHERE id = ?
+    LIMIT 1
+  `).bind(postId).first();
+
+  if (!post) fail(404, "Social post not found.");
+
+  await db.prepare(`
+    UPDATE wp_social_posts
+    SET status = ?,
+        moderated_by = ?,
+        moderated_at = datetime('now'),
+        moderation_note = ?,
+        updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(
+    decision,
+    session.role,
+    note,
+    postId
+  ).run();
+
+  await socialNotify(
+    db,
+    post.member_id,
+    "post_moderation",
+    decision === "APPROVED" ? "Post approved" : "Post not approved",
+    decision === "APPROVED"
+      ? "Your social post has been approved."
+      : "Your social post was not approved.",
+    postId
+  );
+
+  return {
+    success: true,
+    post_id: postId,
+    status: decision
+  };
+}
+
+async function socialReportPost(db, session, postId, body) {
+  const memberId = await socialMemberId(session);
+
+  const post = await db.prepare(`
+    SELECT id FROM wp_social_posts
+    WHERE id = ? AND status = 'APPROVED'
+    LIMIT 1
+  `).bind(postId).first();
+
+  if (!post) fail(404, "Visible social post not found.");
+
+  const reason = clean(body.reason, 100);
+  const details = clean(body.details, 1000);
+
+  if (!reason) fail(400, "A report reason is required.");
+
+  const existing = await db.prepare(`
+    SELECT id FROM wp_social_reports
+    WHERE post_id = ?
+      AND reporter_id = ?
+      AND status = 'OPEN'
+    LIMIT 1
+  `).bind(postId, memberId).first();
+
+  if (existing) {
+    fail(409, "You have already reported this post.");
+  }
+
+  const reportId = socialId();
+
+  await db.prepare(`
+    INSERT INTO wp_social_reports
+      (
+        id, post_id, reporter_id, reason,
+        details, status, created_at
+      )
+    VALUES (?, ?, ?, ?, ?, 'OPEN', datetime('now'))
+  `).bind(
+    reportId,
+    postId,
+    memberId,
+    reason,
+    details
+  ).run();
+
+  return {
+    success: true,
+    report_id: reportId
+  };
+}
+
+async function socialAdminListReports(db, session, url) {
+  requireStaff(session);
+
+  const limitValue = Number(url.searchParams.get("limit") || 25);
+  const limit = Math.max(1, Math.min(50, limitValue || 25));
+
+  const result = await db.prepare(`
+    SELECT
+      r.id AS report_id,
+      r.post_id,
+      r.reporter_id,
+      reporter.full_name AS reporter_name,
+      r.reason,
+      r.details,
+      r.status,
+      r.created_at,
+      p.content AS post_content,
+      p.member_id AS post_owner_id,
+      owner.full_name AS post_owner_name,
+      p.status AS post_status
+    FROM wp_social_reports r
+    LEFT JOIN wp_social_posts p ON p.id = r.post_id
+    LEFT JOIN wp_members reporter ON reporter.id = r.reporter_id
+    LEFT JOIN wp_members owner ON owner.id = p.member_id
+    WHERE r.status = 'OPEN'
+    ORDER BY r.created_at DESC
+    LIMIT ?
+  `).bind(limit).all();
+
+  return {
+    success: true,
+    reports: result.results || []
+  };
+}
+
+async function socialAdminDecideReport(db, session, body) {
+  requireStaff(session);
+
+  const reportId = clean(body.report_id, 100);
+  const decision = clean(body.decision, 20).toUpperCase();
+  const note = clean(body.note, 500);
+
+  if (!reportId) fail(400, "Report ID is required.");
+
+  if (!["RESOLVED", "DISMISSED", "REMOVE_POST"].includes(decision)) {
+    fail(400, "Invalid report decision.");
+  }
+
+  const report = await db.prepare(`
+    SELECT id, post_id
+    FROM wp_social_reports
+    WHERE id = ? AND status = 'OPEN'
+    LIMIT 1
+  `).bind(reportId).first();
+
+  if (!report) fail(404, "Open report not found.");
+
+  if (decision === "REMOVE_POST") {
+    await db.prepare(`
+      UPDATE wp_social_posts
+      SET status = 'REJECTED',
+          moderated_by = ?,
+          moderated_at = datetime('now'),
+          moderation_note = ?,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(session.role, note || "Removed after content report.", report.post_id).run();
+  }
+
+  await db.prepare(`
+    UPDATE wp_social_reports
+    SET status = ?,
+        reviewed_by = ?,
+        reviewed_at = datetime('now'),
+        review_note = ?
+    WHERE id = ?
+  `).bind(
+    decision === "REMOVE_POST" ? "RESOLVED" : decision,
+    session.role,
+    note,
+    reportId
+  ).run();
+
+  return {
+    success: true,
+    report_id: reportId,
+    decision
+  };
+}
+
+/* END SOCIAL STAFF MODERATION */
+/* =========================================================
    SOCIAL FEED
    ========================================================= */
 /* CREATE POST */
@@ -3935,12 +4308,15 @@ async function socialCreatePost(db, session, body) {
 
   const postId = socialId();
 
-  await db.prepare(`
+    await db.prepare(`
     INSERT INTO wp_social_posts
-      (id, member_id, content, media_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+      (
+        id, member_id, content, media_id,
+        created_at, updated_at, status
+      )
+    VALUES (?, ?, ?, ?, datetime('now'), datetime('now'), 'PENDING')
   `).bind(postId, memberId, content, mediaId).run();
-
+   
   return {
     success: true,
     post_id: postId
@@ -3981,7 +4357,8 @@ async function socialListFeed(db, session, url) {
       FROM wp_social_posts p
       INNER JOIN wp_members m
         ON m.id = p.member_id
-      WHERE p.created_at < ?
+          WHERE p.status = 'APPROVED'
+        AND p.created_at < ?
       ORDER BY p.created_at DESC
       LIMIT ?
     `).bind(before, limit).all();
@@ -4007,6 +4384,7 @@ async function socialListFeed(db, session, url) {
       FROM wp_social_posts p
       INNER JOIN wp_members m
         ON m.id = p.member_id
+      WHERE p.status = 'APPROVED'
       ORDER BY p.created_at DESC
       LIMIT ?
     `).bind(limit).all();
@@ -5601,6 +5979,40 @@ if (method === "POST") {
 
   /* -------------------- AUTHENTICATED ROUTES -------------------- */
 const session = await requireSession(db, request);
+     /* SOCIAL STAFF MANAGEMENT — CEO AND MD */
+
+  if (method === "GET" && path === "/api/admin/social/summary") {
+    return socialAdminSummary(db, session);
+  }
+
+  if (method === "GET" && path === "/api/admin/social/posts") {
+    return socialAdminListPosts(db, session, url);
+  }
+
+  if (method === "POST" && path === "/api/admin/social/posts/decision") {
+    return socialAdminDecidePost(db, session, data);
+  }
+
+  if (method === "GET" && path === "/api/admin/social/reports") {
+    return socialAdminListReports(db, session, url);
+  }
+
+  if (method === "POST" && path === "/api/admin/social/reports/decision") {
+    return socialAdminDecideReport(db, session, data);
+  }
+
+  const socialReportMatch = path.match(
+    /^\\/api\\/social\\/posts\\/([^/]+)\\/report$/
+  );
+
+  if (socialReportMatch && method === "POST") {
+    return socialReportPost(
+      db,
+      session,
+      socialReportMatch[1],
+      data
+    );
+  }
     /* =======================================================
      SOCIAL NETWORK — GROUPS, FEED, MEDIA, CALLS
      ======================================================= */
@@ -6453,10 +6865,9 @@ export default {
       const requestPath = new URL(request.url).pathname;
 
       const needsSocialSetup =
-        requestPath.startsWith("/api/social/") ||
-        requestPath.startsWith("/api/live/") ||
-        requestPath.startsWith("/api/staff/live/");
-
+  requestPath.startsWith("/api/social/") ||
+  requestPath.startsWith("/api/admin/social/") ||
+         
       if (needsSocialSetup) {
         await ensureSocialTables(env.DB);
         await ensureSocialCompatibilityColumns(env.DB);
