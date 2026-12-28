@@ -426,18 +426,22 @@ small,.muted{color:var(--muted)}
     <div class="card">
       <h2>Member Account Management</h2>
 
-      <p>
-        Member listing, account inspection, activation and suspension.
+            <p class="status">
+        View member records and wallet balances. CEO and Managing Director
+        access is checked by the Worker. Only authorised staff can change
+        an account between ACTIVE and SUSPENDED.
       </p>
 
-      <div class="notice">
-        The current Worker has a member-list helper, but its staff
-        HTTP routes have not yet been confirmed. Member controls
-        must be connected to authenticated Worker endpoints.
-      </div>
+      <button type="button" id="membersReload">
+        Load / Refresh Members
+      </button>
 
       <div id="membersStatus" class="status">
-        Member management endpoint not yet connected.
+        Sign in and load member accounts.
+      </div>
+
+      <div id="membersList" class="table-wrap" aria-live="polite">
+        Member records will appear here.
       </div>
     </div>
   </section>
@@ -994,7 +998,7 @@ async function loadMembers() {
   setStatus("membersStatus", "Loading member accounts...");
 
   try {
-    const data = await api("/api/members");
+    const data = await api("/api/admin/members");
     const rows = records(data, "members");
 
     renderTable("membersList", rows, [
@@ -1005,6 +1009,7 @@ async function loadMembers() {
       { label: "Available", value: r => money(r.available) },
       { label: "Savings", value: r => money(r.savings) },
       { label: "Locked", value: r => money(r.locked) },
+     { label: "Registered", value: r => r.created_at || "—" },
       {
         label: "Account Management",
         render: r => {
@@ -1066,7 +1071,6 @@ async function changeMemberAccountStatus(memberId, status) {
 
   await loadMembers();
 }
-
 
 async function deleteMemberAccount(memberId) {
   if (staffRole !== "ceo") {
