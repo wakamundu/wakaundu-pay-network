@@ -1040,6 +1040,91 @@ main > .panel[style*="display: block"] {
   opacity: .85;
   margin-top: 3px;
 }
+   
+/* WAKAÛNDŪ MARKETPLACE */
+.market-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 15px 0;
+}
+
+.market-menu button {
+  min-height: 46px;
+  padding: 10px 6px;
+  background: linear-gradient(135deg, #123f69, #071b2e);
+  border: 1px solid #c69a36;
+  border-radius: 9px;
+  color: #fff;
+  font-weight: bold;
+}
+
+.market-view {
+  background: rgba(7, 27, 46, .96);
+  border: 1px solid rgba(198,154,54,.6);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.market-view[hidden] {
+  display: none !important;
+}
+
+.market-view input,
+.market-view select,
+.market-view textarea {
+  width: 100%;
+  padding: 11px;
+  margin: 6px 0 12px;
+  border-radius: 7px;
+  border: 1px solid #c69a36;
+  background: #fff;
+  color: #071b2e;
+  font-size: 15px;
+}
+
+.market-view textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+
+.market-card {
+  background: #102f49;
+  border: 1px solid rgba(214,173,69,.55);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.market-card h4 {
+  color: #d6ad45;
+  margin: 0 0 8px;
+}
+
+.market-card p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.market-card .market-meta {
+  color: #d8e3ec;
+  font-size: 12px;
+}
+
+.market-card button {
+  margin: 5px 4px 5px 0;
+}
+
+.market-empty {
+  padding: 15px;
+  text-align: center;
+  color: #d8e3ec;
+  border: 1px dashed #c69a36;
+  border-radius: 8px;
+}
+
 </style>
 </head>
 <body>
@@ -1116,7 +1201,7 @@ main > .panel[style*="display: block"] {
     <button type="button" data-open="airtime">📱<span>BUY AIRTIME</span></button>
     <button type="button" data-open="history">📋<span>TRANSACTIONS</span></button>
 
-    <button type="button" data-open="goods">🛍️<span>BUY GOODS</span></button>
+    <button type="button" data-open="marketplace">🛍️<span>MARKETPLACE</span></button>
     <button type="button" data-open="bills">🧾<span>PAY BILL</span></button>
     <button type="button" data-open="global-transfer">🌍<span>GLOBAL TRANSFER</span></button>
 
@@ -1434,6 +1519,121 @@ main > .panel[style*="display: block"] {
   <p class="result"></p>
   <button class="back" data-home>Back to Home</button>
 </section>
+
+<!-- WAKAÛNDŪ PAY MARKETPLACE -->
+<section id="marketplace" class="panel">
+  <h2>🛍️ Wakaûndū Marketplace</h2>
+  <p>Buy goods, sell products, advertise your skills and find trusted service providers.</p>
+
+  <div class="market-menu">
+    <button type="button" class="action" data-market-tab="browse">Browse</button>
+    <button type="button" class="action" data-market-tab="sell">Sell / Advertise</button>
+    <button type="button" class="action" data-market-tab="request">Request Service</button>
+    <button type="button" class="action" data-market-tab="orders">My Orders</button>
+  </div>
+
+  <p id="marketMessage" class="result" aria-live="polite"></p>
+
+  <!-- BROWSE PRODUCTS AND WORKMANSHIP -->
+  <div id="marketBrowse" class="market-view">
+    <h3>Available Goods and Workmanship</h3>
+    <button type="button" class="action" id="marketRefreshListings">Refresh Listings</button>
+    <div id="marketListings">
+      <p>Loading marketplace...</p>
+    </div>
+  </div>
+
+  <!-- CREATE PRODUCT OR WORKMANSHIP LISTING -->
+  <div id="marketSell" class="market-view" hidden>
+    <h3>Sell a Product or Advertise Your Skills</h3>
+
+    <form id="marketListingForm">
+      <label>What are you offering?</label>
+      <select name="listingType" required>
+        <option value="PRODUCT">Product / Goods</option>
+        <option value="WORKMANSHIP">Workmanship / Skills</option>
+      </select>
+
+      <label>Title</label>
+      <input name="title" required maxlength="120"
+             placeholder="Example: Shoes, furniture, plumbing services">
+
+      <label>Description</label>
+      <textarea name="description" required maxlength="2000"
+                placeholder="Describe your product or service"></textarea>
+
+      <label>Category</label>
+      <input name="category" required maxlength="80"
+             placeholder="Example: Electronics, Construction, Tailoring">
+
+      <label>Price (KSh)</label>
+      <input name="price" type="number" min="0" step="0.01"
+             placeholder="Enter price, or leave blank if negotiable">
+
+      <label>Location</label>
+      <input name="location" required maxlength="160"
+             placeholder="Town, area or county">
+
+      <button class="action" type="submit">Publish Listing</button>
+    </form>
+
+    <h3>My Listings</h3>
+    <button type="button" class="action" id="marketRefreshMine">Refresh My Listings</button>
+    <div id="marketMyListings">
+      <p>Your listings will appear here.</p>
+    </div>
+  </div>
+
+  <!-- REQUEST A SERVICE -->
+  <div id="marketRequest" class="market-view" hidden>
+    <h3>Request Workmanship or a Service</h3>
+
+    <form id="marketRequestForm">
+      <label>What do you need?</label>
+      <input name="title" required maxlength="120"
+             placeholder="Example: Need a plumber">
+
+      <label>Explain the work required</label>
+      <textarea name="description" required maxlength="2000"
+                placeholder="Describe the job or service"></textarea>
+
+      <label>Category</label>
+      <input name="category" required maxlength="80"
+             placeholder="Example: Plumbing, Transport, Building">
+
+      <label>Estimated Budget (KSh)</label>
+      <input name="budget" type="number" min="0" step="0.01"
+             placeholder="Optional">
+
+      <label>Location</label>
+      <input name="location" required maxlength="160"
+             placeholder="Town, area or county">
+
+      <label>Needed by (optional)</label>
+      <input name="neededBy" type="date">
+
+      <button class="action" type="submit">Publish Service Request</button>
+    </form>
+
+    <h3>Open Service Requests</h3>
+    <button type="button" class="action" id="marketRefreshRequests">Refresh Requests</button>
+    <div id="marketRequests">
+      <p>Loading service requests...</p>
+    </div>
+  </div>
+
+  <!-- MY PURCHASES AND WORK ORDERS -->
+  <div id="marketOrders" class="market-view" hidden>
+    <h3>My Purchases and Work Orders</h3>
+    <button type="button" class="action" id="marketRefreshOrders">Refresh Orders</button>
+    <div id="marketOrderList">
+      <p>Your orders will appear here.</p>
+    </div>
+  </div>
+
+  <button type="button" class="back" data-home>Back to Dashboard</button>
+</section>
+<!-- END WAKAÛNDŪ PAY MARKETPLACE -->
 
 <!-- WITHDRAW -->
 <section id="withdraw" class="panel">
@@ -3078,7 +3278,8 @@ function openPanel(id) {
     "withdraw", "chama", "personal", "deposits",
     "account-balances", "global-transfer",
     "international-banking", "history",
-    "customer-care", "member-chat", "member-social"
+    "customer-care", "member-chat", "member-social",
+"marketplace"
   ];
 
   if (!currentRole && !publicPanels.includes(id)) {
@@ -3112,6 +3313,10 @@ function openPanel(id) {
   panel.style.display = "block";
 if (id === "customer-care") {
   loadCustomerCare();
+}
+
+if (id === "marketplace") {
+  marketShowTab("browse");
 }
    
   window.scrollTo({
@@ -7196,7 +7401,529 @@ document.addEventListener("click", event => {
 window.socialShowTab = socialShowTab;
 window.socialLoadNotifications = socialLoadNotifications;
 window.socialMarkAllRead = socialMarkAllRead;
-// Restore the authenticated member session once.
+
+/* =====================================================
+   WAKAÛNDŪ MARKETPLACE — LIVE WORKER / D1 CONNECTION
+   ===================================================== */
+
+function marketEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function marketMoney(value) {
+  if (value === null || value === undefined || value === "") {
+    return "Negotiable";
+  }
+
+  return "KSh " + Number(value).toLocaleString("en-KE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function marketMessage(message, isError = false) {
+  const element = document.getElementById("marketMessage");
+  if (!element) return;
+
+  element.textContent = message;
+  element.style.color = isError ? "#ffb4a9" : "#d6ad45";
+}
+
+function marketRequireMember() {
+  if (
+    currentRole !== "member" ||
+    !currentCustomer ||
+    !sessionStorage.getItem("wakaunduApiToken")
+  ) {
+    marketMessage("Please log in with an active member account.", true);
+    return false;
+  }
+
+  return true;
+}
+
+function marketShowTab(tab) {
+  const ids = {
+    browse: "marketBrowse",
+    sell: "marketSell",
+    request: "marketRequest",
+    orders: "marketOrders"
+  };
+
+  Object.values(ids).forEach(id => {
+    const element = document.getElementById(id);
+    if (element) element.hidden = true;
+  });
+
+  if (ids[tab]) {
+    document.getElementById(ids[tab]).hidden = false;
+  }
+
+  marketMessage("");
+
+  if (tab === "browse") {
+    loadMarketListings();
+  } else if (tab === "sell") {
+    loadMyMarketListings();
+  } else if (tab === "request") {
+    loadMarketRequests();
+  } else if (tab === "orders") {
+    loadMarketOrders();
+  }
+}
+
+async function loadMarketListings() {
+  if (!marketRequireMember()) return;
+
+  const container = document.getElementById("marketListings");
+  container.textContent = "Loading available products and workmanship...";
+
+  try {
+    const data = await apiRequest("/api/market/listings");
+    const listings = data.listings || [];
+
+    if (!listings.length) {
+      container.innerHTML =
+        '<div class="market-empty">No active listings yet. Be the first to advertise a product or skill.</div>';
+      return;
+    }
+
+    container.innerHTML = listings.map(item => {
+      const isProduct = item.listing_type === "PRODUCT";
+
+      return `
+        <article class="market-card">
+          <h4>${marketEscape(item.title)}</h4>
+          <p>${marketEscape(item.description)}</p>
+          <p><strong>${marketMoney(item.price)}</strong></p>
+          <p class="market-meta">
+            ${marketEscape(item.category)} ·
+            ${marketEscape(item.location)}
+          </p>
+          <p class="market-meta">
+            ${isProduct ? "PRODUCT / GOODS" : "WORKMANSHIP / SKILLS"}
+            · ${marketEscape(item.status)}
+          </p>
+          ${
+            isProduct && item.member_id !== currentCustomer.id
+              ? `<button type="button" class="action"
+                    data-market-buy="${marketEscape(item.id)}">
+                    Request to Buy
+                 </button>`
+              : ""
+          }
+        </article>
+      `;
+    }).join("");
+
+  } catch (error) {
+    container.textContent = "Could not load listings: " + error.message;
+  }
+}
+
+async function loadMyMarketListings() {
+  if (!marketRequireMember()) return;
+
+  const container = document.getElementById("marketMyListings");
+  container.textContent = "Loading your listings...";
+
+  try {
+    const data = await apiRequest("/api/market/listings?mine=1");
+    const listings = data.listings || [];
+
+    if (!listings.length) {
+      container.innerHTML =
+        '<div class="market-empty">You have not published any listings yet.</div>';
+      return;
+    }
+
+    container.innerHTML = listings.map(item => `
+      <article class="market-card">
+        <h4>${marketEscape(item.title)}</h4>
+        <p>${marketEscape(item.description)}</p>
+        <p>${marketMoney(item.price)}</p>
+        <p class="market-meta">
+          ${marketEscape(item.listing_type)} ·
+          ${marketEscape(item.status)}
+        </p>
+        ${
+          item.status === "ACTIVE"
+            ? `<button type="button" class="action"
+                 data-market-status="${marketEscape(item.id)}"
+                 data-market-new-status="PAUSED">
+                 Pause Listing
+               </button>`
+            : item.status === "PAUSED"
+              ? `<button type="button" class="action"
+                   data-market-status="${marketEscape(item.id)}"
+                   data-market-new-status="ACTIVE">
+                   Reactivate Listing
+                 </button>`
+              : ""
+        }
+      </article>
+    `).join("");
+
+  } catch (error) {
+    container.textContent = "Could not load your listings: " + error.message;
+  }
+}
+
+async function loadMarketRequests() {
+  if (!marketRequireMember()) return;
+
+  const container = document.getElementById("marketRequests");
+  container.textContent = "Loading service requests...";
+
+  try {
+    const data = await apiRequest("/api/market/requests");
+    const requests = data.requests || [];
+
+    if (!requests.length) {
+      container.innerHTML =
+        '<div class="market-empty">No open service requests yet.</div>';
+      return;
+    }
+
+    container.innerHTML = requests.map(item => {
+      const isMine = item.requester_id === currentCustomer.id;
+
+      return `
+        <article class="market-card">
+          <h4>${marketEscape(item.title)}</h4>
+          <p>${marketEscape(item.description)}</p>
+          <p><strong>Budget: ${marketMoney(item.budget)}</strong></p>
+          <p class="market-meta">
+            ${marketEscape(item.category)} ·
+            ${marketEscape(item.location)}
+          </p>
+          <p class="market-meta">Status: ${marketEscape(item.status)}</p>
+
+          ${
+            !isMine && item.status === "OPEN"
+              ? `<form data-market-offer="${marketEscape(item.id)}">
+                   <label>Your offer message</label>
+                   <textarea name="message" required maxlength="1500"
+                     placeholder="Explain how you can complete this work"></textarea>
+                   <label>Your price (KSh)</label>
+                   <input name="price" type="number" min="0" step="0.01" required>
+                   <label>Estimated days (optional)</label>
+                   <input name="estimatedDays" type="number" min="1" max="3650">
+                   <button class="action" type="submit">Submit Offer</button>
+                 </form>`
+              : ""
+          }
+        </article>
+      `;
+    }).join("");
+
+  } catch (error) {
+    container.textContent = "Could not load service requests: " + error.message;
+  }
+}
+
+async function loadMarketOrders() {
+  if (!marketRequireMember()) return;
+
+  const container = document.getElementById("marketOrderList");
+  container.textContent = "Loading your orders...";
+
+  try {
+    const data = await apiRequest("/api/market/orders");
+    const orders = data.orders || [];
+
+    if (!orders.length) {
+      container.innerHTML =
+        '<div class="market-empty">You do not have any marketplace orders yet.</div>';
+      return;
+    }
+
+    container.innerHTML = orders.map(item => {
+      const status = String(item.status || "").toUpperCase();
+
+      let actions = "";
+
+      if (status === "REQUESTED") {
+        actions = `
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="ACCEPTED">Accept</button>
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="REJECTED">Reject</button>
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="CANCELLED">Cancel</button>
+        `;
+      } else if (status === "ACCEPTED") {
+        actions = `
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="IN_PROGRESS">Start Work</button>
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="CANCELLED">Cancel</button>
+        `;
+      } else if (status === "IN_PROGRESS") {
+        actions = `
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="COMPLETED">Mark Completed</button>
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="CANCELLED">Cancel</button>
+        `;
+      }
+
+      return `
+        <article class="market-card">
+          <h4>${marketEscape(item.title)}</h4>
+          <p>Agreed amount: ${marketMoney(item.agreed_price)}</p>
+          <p class="market-meta">Order: ${marketEscape(item.id)}</p>
+          <p class="market-meta">Status: ${marketEscape(status)}</p>
+          <p class="market-meta">
+            Payment status: ${marketEscape(item.payment_status || "NOT_REQUESTED")}
+          </p>
+          ${actions}
+        </article>
+      `;
+    }).join("");
+
+  } catch (error) {
+    container.textContent = "Could not load orders: " + error.message;
+  }
+}
+
+/* MARKETPLACE TAB NAVIGATION AND REFRESH */
+
+document.addEventListener("click", async function(event) {
+  const tab = event.target.closest("[data-market-tab]");
+
+  if (tab) {
+    marketShowTab(tab.dataset.marketTab);
+    return;
+  }
+
+  if (event.target.closest("#marketRefreshListings")) {
+    loadMarketListings();
+    return;
+  }
+
+  if (event.target.closest("#marketRefreshMine")) {
+    loadMyMarketListings();
+    return;
+  }
+
+  if (event.target.closest("#marketRefreshRequests")) {
+    loadMarketRequests();
+    return;
+  }
+
+  if (event.target.closest("#marketRefreshOrders")) {
+    loadMarketOrders();
+    return;
+  }
+
+  const buyButton = event.target.closest("[data-market-buy]");
+
+  if (buyButton) {
+    if (!marketRequireMember()) return;
+
+    if (!confirm("Send a purchase request to this seller?")) return;
+
+    buyButton.disabled = true;
+
+    try {
+      const result = await apiRequest("/api/market/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          listingId: buyButton.dataset.marketBuy
+        })
+      });
+
+      marketMessage(result.message || "Purchase request sent.");
+      await loadMarketOrders();
+
+    } catch (error) {
+      marketMessage(error.message, true);
+      buyButton.disabled = false;
+    }
+
+    return;
+  }
+
+  const listingButton = event.target.closest("[data-market-status]");
+
+  if (listingButton) {
+    if (!marketRequireMember()) return;
+
+    const newStatus = listingButton.dataset.marketNewStatus;
+
+    if (!confirm("Change this listing to " + newStatus + "?")) return;
+
+    listingButton.disabled = true;
+
+    try {
+      await apiRequest(
+        "/api/market/listings/" +
+        encodeURIComponent(listingButton.dataset.marketStatus) +
+        "/status",
+        {
+          method: "POST",
+          body: JSON.stringify({ status: newStatus })
+        }
+      );
+
+      marketMessage("Listing status updated.");
+      await loadMyMarketListings();
+
+    } catch (error) {
+      marketMessage(error.message, true);
+      listingButton.disabled = false;
+    }
+
+    return;
+  }
+
+  const orderButton = event.target.closest("[data-market-order]");
+
+  if (orderButton) {
+    if (!marketRequireMember()) return;
+
+    const newStatus = orderButton.dataset.marketOrderStatus;
+
+    if (!confirm("Change order status to " + newStatus + "?")) return;
+
+    orderButton.disabled = true;
+
+    try {
+      await apiRequest(
+        "/api/market/orders/" +
+        encodeURIComponent(orderButton.dataset.marketOrder) +
+        "/status",
+        {
+          method: "POST",
+          body: JSON.stringify({ status: newStatus })
+        }
+      );
+
+      marketMessage("Order status updated.");
+      await loadMarketOrders();
+
+    } catch (error) {
+      marketMessage(error.message, true);
+      orderButton.disabled = false;
+    }
+  }
+});
+
+/* CREATE PRODUCT / WORKMANSHIP LISTING,
+   SERVICE REQUEST AND PROVIDER OFFER */
+
+document.addEventListener("submit", async function(event) {
+  const form = event.target;
+
+  if (
+    form.id !== "marketListingForm" &&
+    form.id !== "marketRequestForm" &&
+    !form.matches("[data-market-offer]")
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+
+  if (!marketRequireMember()) return;
+
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+
+  try {
+    const values = new FormData(form);
+    let endpoint = "";
+    let payload = {};
+
+    if (form.id === "marketListingForm") {
+      endpoint = "/api/market/listings";
+
+      payload = {
+        listingType: values.get("listingType"),
+        title: values.get("title").trim(),
+        description: values.get("description").trim(),
+        category: values.get("category").trim(),
+        location: values.get("location").trim()
+      };
+
+      const price = values.get("price");
+      if (price !== "") payload.price = Number(price);
+
+    } else if (form.id === "marketRequestForm") {
+      endpoint = "/api/market/requests";
+
+      payload = {
+        title: values.get("title").trim(),
+        description: values.get("description").trim(),
+        category: values.get("category").trim(),
+        location: values.get("location").trim()
+      };
+
+      const budget = values.get("budget");
+      if (budget !== "") payload.budget = Number(budget);
+
+      const neededBy = values.get("neededBy");
+      if (neededBy) payload.neededBy = neededBy;
+
+    } else {
+      endpoint = "/api/market/requests/" +
+        encodeURIComponent(form.dataset.marketOffer) +
+        "/offers";
+
+      payload = {
+        message: values.get("message").trim(),
+        price: Number(values.get("price"))
+      };
+
+      const days = values.get("estimatedDays");
+      if (days !== "") payload.estimatedDays = Number(days);
+    }
+
+    const result = await apiRequest(endpoint, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+
+    marketMessage(result.message || "Your information was saved successfully.");
+
+    if (form.id === "marketListingForm") {
+      form.reset();
+      await loadMyMarketListings();
+
+    } else if (form.id === "marketRequestForm") {
+      form.reset();
+      await loadMarketRequests();
+
+    } else {
+      form.reset();
+      await loadMarketRequests();
+    }
+
+  } catch (error) {
+    marketMessage(error.message, true);
+
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+
+/* END WAKAÛNDŪ MARKETPLACE */
+
+   // Restore the authenticated member session once.
 restoreLoginSession();
 
 if (!currentRole) {
