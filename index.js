@@ -2764,65 +2764,150 @@ async function ensureCoreTables(db) {
 /* =========================================================
    B. LEGACY PIN HASH COMPATIBILITY
    ========================================================= */
-async function verifyPin(pin, salt, expectedHash) {
-  pin = String(pin ?? "");
-  salt = String(salt ?? "");
-  expectedHash = String(expectedHash ?? "");
+async function sessionTableHasId(db) {
+  const columns = await db.prepare(
+    "PRAGMA table_info(wp_sessions)"
+  ).all();
 
-  if (!/^\d{4}$/.test(pin) || !salt || !expectedHash) {
-    return false;
-  }
-
-  const saltCandidates = [];
-
-  // Original working format: hexadecimal salt converted to bytes.
-  if (/^(?:[0-9a-fA-F]{2})+$/.test(salt)) {
-    const pairs = salt.match(/.{2}/g);
-
-    saltCandidates.push(
-      Uint8Array.from(pairs.map(x => parseInt(x, 16)))
-    );
-  }
-
-  // Preserve compatibility with accounts using text salts.
-  saltCandidates.push(encoder.encode(salt));
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(pin),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
+  return (columns.results || []).some(
+    column => column.name === "id"
   );
-
-  // Check the original 100,000 format first.
-  // Retain 210,000 compatibility.
-  for (const saltBytes of saltCandidates) {
-    for (const iterations of [100000, 210000]) {
-      const bits = await crypto.subtle.deriveBits(
-        {
-          name: "PBKDF2",
-          salt: saltBytes,
-          iterations,
-          hash: "SHA-256"
-        },
-        key,
-        256
-      );
-
-      const actualHash = Array.from(new Uint8Array(bits))
-        .map(b => b.toString(16).padStart(2, "0"))
-        .join("");
-
-      if (equal(actualHash, expectedHash)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
 }
 
+async function createSession(db, memberId, role = "member") {
+  const token = randomHex(32);
+  const tokenHash = await sha256(token);
+  const expiresAt = new Date(
+    Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const hasId = await sessionTableHasId(db);
+  const sessionId = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+
+  if (hasId) {
+    await db.prepare(`
+      INSERT INTO wp_sessions
+        (id, member_id, token_hash, expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).bind(
+      sessionId,
+      memberId,
+      tokenHash,
+      expiresAt,
+      createdAt
+    ).run();
+  } else {
+    await db.prepare(`
+      INSERT INTO wp_sessions
+        (member_id, token_hash, expires_at, created_at)
+      VALUES (?, ?, ?, ?)
+    `).bind(
+      memberId,
+      tokenHash,
+      expiresAt,
+      createdAt
+    ).run();
+  }
+
+  return {
+    id: hasId ? sessionId : tokenHash,
+    token,
+    tokenHash,
+    expiresAt
+  };
+}
+
+async function authenticate(request, db, requiredRole = null) {
+  const authorization =
+    request.headers.get("Authorization") || "";
+
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!match) {
+    fail(401, "Please sign in to continue.");
+  }
+
+  const tokenHash = await sha256(match[1].trim());
+  const hasId = await sessionTableHasId(db);
+
+  const session = await db.prepare(`
+    SELECT
+      ${hasId ? "id," : ""}
+      token_hash,
+      member_id,
+      expires_at
+    FROM wp_sessions
+    WHERE token_hash = ?
+    LIMIT 1
+  `).bind(tokenHash).first();
+
+  if (!session) {
+    fail(401, "Session is invalid. Please sign in again.");
+  }
+
+  if (Date.parse(session.expires_at) <= Date.now()) {
+    await db.prepare(`
+      DELETE FROM wp_sessions
+      WHERE token_hash = ?
+    `).bind(tokenHash).run();
+
+    fail(401, "Your session has expired. Please sign in again.");
+  }
+
+  const sessionId = session.id || session.token_hash;
+
+  if (String(session.member_id).startsWith("STAFF:")) {
+    const role = String(session.member_id)
+      .replace("STAFF:", "")
+      .toLowerCase();
+
+    if (!["ceo", "md"].includes(role)) {
+      fail(403, "Invalid staff account.");
+    }
+
+    if (requiredRole && requiredRole !== role) {
+      fail(403, "You are not authorised to access this section.");
+    }
+
+    return {
+      id: sessionId,
+      token_hash: session.token_hash,
+      member_id: session.member_id,
+      role,
+      member: null,
+      phone: null
+    };
+  }
+
+  const member = await db.prepare(`
+    SELECT id, full_name, phone, status
+    FROM wp_members
+    WHERE id = ?
+    LIMIT 1
+  `).bind(session.member_id).first();
+
+  if (!member) {
+    fail(401, "Member account was not found.");
+  }
+
+  if (String(member.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    fail(403, "This member account is not active.");
+  }
+
+  if (requiredRole && requiredRole !== "member") {
+    fail(403, "This action requires a different account role.");
+  }
+
+  return {
+    id: sessionId,
+    token_hash: session.token_hash,
+    member_id: member.id,
+    role: "member",
+    member,
+    phone: member.phone
+  };
+}
 /* =========================================================
    C. STAFF LOGIN
    ========================================================= */
