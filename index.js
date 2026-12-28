@@ -93,7 +93,31 @@ function normalizePhone(value) {
     fail(400, "Invalid phone number.");
   }
 
+
   return "+" + digits;
+}
+
+function phoneLookupCandidates(value) {
+  const raw = String(value ?? "").trim().replace(/[\s().-]/g, "");
+  const normalized = normalizePhone(raw);
+  const digits = normalized.replace(/\D/g, "");
+
+  const candidates = [
+    raw,
+    raw.replace(/\D/g, ""),
+    normalized,
+    digits
+  ];
+
+  // Also recognize older Kenyan number formats.
+  if (digits.startsWith("254")) {
+    candidates.push(
+      "0" + digits.slice(3),
+      digits.slice(3)
+    );
+  }
+
+  return [...new Set(candidates.filter(Boolean))];
 }
 
 function validAmount(value) {
@@ -402,6 +426,7 @@ async function authenticate(request, db, requiredRole = null) {
 async function registerMember(db, data) {
   const fullName = clean(data.fullName || data.full_name, 120);
   const phone = normalizePhone(data.phone);
+  const phoneCandidates = phoneLookupCandidates(data.phone);
   const idType = clean(data.idType || data.id_type, 40);
   const idNumber = clean(data.idNumber || data.id_number, 60);
   const pin = String(data.pin || "");
@@ -422,17 +447,21 @@ async function registerMember(db, data) {
     fail(400, "PIN must contain four digits.");
   }
 
+  const phonePlaceholders = phoneCandidates.map(() => "?").join(", ");
+
   const existingCustomer = await db.prepare(`
     SELECT id FROM wp_customers
-    WHERE phone = ? OR id_number = ?
+    WHERE phone IN (${phonePlaceholders})
+       OR id_number = ?
     LIMIT 1
-  `).bind(phone, idNumber).first();
+  `).bind(...phoneCandidates, idNumber).first();
 
   const existingMember = await db.prepare(`
     SELECT id FROM wp_members
-    WHERE phone = ? OR id_number = ?
+    WHERE phone IN (${phonePlaceholders})
+       OR id_number = ?
     LIMIT 1
-  `).bind(phone, idNumber).first();
+  `).bind(...phoneCandidates, idNumber).first();
 
   if (existingCustomer || existingMember) {
     fail(409, "This phone number or ID is already registered.");
@@ -532,30 +561,9 @@ async function registerMember(db, data) {
   };
 }
 
-/* -------------------- MEMBER LOGIN -------------------- */
+/* -------------------- MEMBER LOGIN -------------------- */  
 async function memberLogin(db, data) {
-  // Original Pasted text 2 phone handling
-  const phone = clean(data.phone, 30).replace(/[\s()-]/g, "");
-  const digits = phone.replace(/\D/g, "");
-  let canonical = digits;
-
-  if (digits.startsWith("0") && digits.length === 10) {
-    canonical = "254" + digits.slice(1);
-  } else if (
-    (digits.startsWith("7") || digits.startsWith("1")) &&
-    digits.length === 9
-  ) {
-    canonical = "254" + digits;
-  }
-
-  const phoneCandidates = [...new Set([
-    phone,
-    digits,
-    canonical,
-    canonical ? "+" + canonical : "",
-    canonical.startsWith("254") ? "0" + canonical.slice(3) : "",
-    canonical.startsWith("254") ? canonical.slice(3) : ""
-  ].filter(Boolean))];
+  const phoneCandidates = phoneLookupCandidates(data.phone);
 
   const pin = String(data.pin || "");
 
