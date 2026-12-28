@@ -819,19 +819,14 @@ function renderMonitoring(data) {
 }
 
 async function refreshMonitoring() {
-  const path = staffRole === "ceo"
-    ? "/api/ceo/monitoring"
-    : "/api/md/monitoring";
-
   try {
-    const data = await api(path);
+    const data = await api("/api/admin/monitoring");
     renderMonitoring(data);
   } catch (error) {
     setStatus("overviewStatus", error.message, "error");
     setStatus("financeStatus", error.message, "error");
   }
 }
-
 /* CHAMA MANAGEMENT */
 
 async function loadChama() {
