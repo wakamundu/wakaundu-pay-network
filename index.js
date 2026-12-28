@@ -477,67 +477,20 @@ async function registerMember(db, data) {
 
   await db.batch([
     db.prepare(`
-      INSERT INTO wp_customers
-      (
-        id, full_name, phone, id_type, id_number,
-        pin_hash, pin_salt, status, created_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
-    `).bind(
-      memberId,
-      fullName,
-      phone,
-      cleanIdType,
-      idNumber,
-      pinData.hash,
-      pinData.salt,
-      now
-    ),
-
-    db.prepare(`
-      INSERT INTO wp_members
-      (
-        id, full_name, phone, id_type,
-        id_number, status, created_at
-      )
-      VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
-    `).bind(
-      memberId,
-      fullName,
-      phone,
-      cleanIdType,
-      idNumber,
-      now
-    ),
-
-    db.prepare(`
       INSERT INTO wp_auth_users
       (
-        id, member_id, role, pin_salt,
-        pin_hash, created_at
+        id, member_id, phone, role,
+        pin_salt, pin_hash, created_at
       )
-      VALUES (?, ?, 'member', ?, ?, ?)
+      VALUES (?, ?, ?, 'member', ?, ?, ?)
     `).bind(
       authId,
       memberId,
+      phone,
       pinData.salt,
       pinData.hash,
       now
     ),
-
-    db.prepare(`
-      INSERT INTO wp_wallets
-      (
-        wallet_id, member_id, available,
-        savings, locked, created_at
-      )
-      VALUES (?, ?, 0, 0, 0, ?)
-    `).bind(
-      walletId,
-      memberId,
-      now
-    )
-  ]);
 
   await audit(
     db,
