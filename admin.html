@@ -164,7 +164,85 @@ button:disabled{
     padding: 10px 6px;
     font-size: 12px;
   }
-  
+}
+  /* SOCIAL MANAGEMENT GRID */
+
+.social-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.social-tile {
+  min-height: 125px;
+  padding: 16px 10px;
+  margin: 0;
+  border: 1px solid #45647c;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #173e5d, #0a2237);
+  color: #f4f7fa;
+  text-align: left;
+}
+
+.social-tile strong {
+  display: block;
+  color: #d6ad45;
+  font-size: 27px;
+  margin-bottom: 8px;
+}
+
+.social-tile span {
+  display: block;
+  font-size: 13px;
+}
+
+.social-tile:active {
+  transform: scale(.98);
+}
+
+.social-panel {
+  background: #0a2237;
+  border: 1px solid #29475f;
+  border-radius: 12px;
+  padding: 13px;
+  margin-top: 14px;
+}
+
+.social-record {
+  background: #102b42;
+  border: 1px solid #29475f;
+  border-radius: 10px;
+  padding: 13px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.social-record p {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.social-record button {
+  margin-top: 8px;
+}
+
+.social-count {
+  color: #d6ad45;
+  font-size: 25px;
+  font-weight: bold;
+}
+
+@media (max-width: 380px) {
+  .social-grid {
+    gap: 8px;
+  }
+
+  .social-tile {
+    min-height: 112px;
+    padding: 11px 8px;
+  }
+}
 .metrics{
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
@@ -359,10 +437,10 @@ small,.muted{color:var(--muted)}
     </div>
   </div>
 
-
   <!-- MANAGEMENT NAVIGATION -->
 
   <nav class="card grid" aria-label="Management sections">
+    <button data-section="social">Social Network</button>
     <button class="active" data-section="overview">Dashboard</button>
     <button data-section="members">Members</button>
     <button data-section="finance">Banking & Finance</button>
@@ -445,7 +523,90 @@ small,.muted{color:var(--muted)}
       </div>
     </div>
   </section>
+  <!-- SOCIAL NETWORK MANAGEMENT -->
 
+  <section id="social" class="section">
+    <div class="card">
+
+      <h2>Social Network Management</h2>
+
+      <p class="muted">
+        Manage member activity, social posts and reported content.
+      </p>
+
+      <div class="metrics">
+        <div class="metric">
+          <span>Total Members</span>
+          <strong id="socialTotalMembers">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Active Members</span>
+          <strong id="socialActiveMembers">—</strong>
+        </div>
+
+        <div class="metric">
+          <span>Inactive Members</span>
+          <strong id="socialInactiveMembers">—</strong>
+        </div>
+      </div>
+
+      <div class="social-grid">
+
+        <button type="button"
+          class="social-tile"
+          data-social-view="PENDING">
+          <strong id="socialPendingCount">—</strong>
+          <span>Pending Approvals</span>
+        </button>
+
+        <button type="button"
+          class="social-tile"
+          data-social-view="APPROVED">
+          <strong id="socialApprovedCount">—</strong>
+          <span>Approved Posts</span>
+        </button>
+
+        <button type="button"
+          class="social-tile"
+          data-social-view="REPORTS">
+          <strong id="socialReportsCount">—</strong>
+          <span>Reported Content</span>
+        </button>
+
+        <button type="button"
+          class="social-tile"
+          data-social-view="MEMBERS">
+          <strong id="socialMembersCount">—</strong>
+          <span>Member Activity</span>
+        </button>
+
+      </div>
+
+      <div class="social-panel">
+
+        <div class="topline">
+          <h3 id="socialViewTitle">Social Overview</h3>
+
+          <button type="button"
+            id="socialRefresh"
+            class="secondary">
+            Refresh
+          </button>
+        </div>
+
+        <p id="socialStatus" class="status">
+          Open a Social Management card to load its records.
+        </p>
+
+        <div id="socialResults" aria-live="polite">
+          Select a management card above.
+        </div>
+
+      </div>
+
+    </div>
+  </section>
   <!-- BANKING AND FINANCE -->
 
   <section id="finance" class="section">
@@ -1297,6 +1458,418 @@ function addSectionBackButtons() {
     card.insertBefore(backButton, card.firstChild);
   });
 }
+    /* =====================================================
+   SOCIAL MANAGEMENT INTERFACE
+   LIVE WORKER CONNECTION
+   ===================================================== */
+
+let currentSocialView = "OVERVIEW";
+
+function socialSetText(id, value) {
+  const node = document.getElementById(id);
+  if (node) node.textContent = String(value ?? "0");
+}
+
+function socialCreateElement(tag, className, value) {
+  const node = document.createElement(tag);
+
+  if (className) node.className = className;
+  if (value !== undefined) node.textContent = String(value);
+
+  return node;
+}
+
+function socialActionButton(label, action, id) {
+  const button = document.createElement("button");
+
+  button.type = "button";
+  button.textContent = label;
+  button.dataset.socialAction = action;
+  button.dataset.id = id;
+
+  return button;
+}
+
+function socialShowMessage(message, error = false) {
+  const status = document.getElementById("socialStatus");
+
+  if (!status) return;
+
+  status.textContent = message;
+  status.className = "status" + (error ? " error" : " ok");
+}
+
+async function socialLoadSummary() {
+  const data = await api("/api/admin/social/summary");
+
+  const members = data.members || {};
+  const posts = data.posts || {};
+  const reports = data.reports || {};
+
+  socialSetText("socialTotalMembers", members.total);
+  socialSetText("socialActiveMembers", members.active);
+  socialSetText("socialInactiveMembers", members.inactive);
+
+  socialSetText("socialPendingCount", posts.pending);
+  socialSetText("socialApprovedCount", posts.approved);
+  socialSetText("socialReportsCount", reports.open);
+  socialSetText("socialMembersCount", members.total);
+}
+
+function socialClearResults() {
+  const target = document.getElementById("socialResults");
+  if (target) target.replaceChildren();
+}
+
+function socialRenderMembers() {
+  const target = document.getElementById("socialResults");
+  if (!target) return;
+
+  target.replaceChildren();
+
+  const summary = document.createElement("div");
+  summary.className = "social-record";
+
+  const title = socialCreateElement(
+    "h3", "", "Member Activity"
+  );
+
+  const total = socialCreateElement(
+    "p", "",
+    "Total registered members: " +
+    document.getElementById("socialTotalMembers").textContent
+  );
+
+  const active = socialCreateElement(
+    "p", "",
+    "Active members: " +
+    document.getElementById("socialActiveMembers").textContent
+  );
+
+  const inactive = socialCreateElement(
+    "p", "",
+    "Inactive members: " +
+    document.getElementById("socialInactiveMembers").textContent
+  );
+
+  summary.append(title, total, active, inactive);
+  target.appendChild(summary);
+}
+
+function socialRenderPosts(posts) {
+  const target = document.getElementById("socialResults");
+  if (!target) return;
+
+  target.replaceChildren();
+
+  if (!posts.length) {
+    target.textContent = "No posts found in this category.";
+    return;
+  }
+
+  posts.forEach(post => {
+    const card = socialCreateElement("div", "social-record");
+
+    card.appendChild(
+      socialCreateElement(
+        "strong", "",
+        post.full_name || "Member"
+      )
+    );
+
+    card.appendChild(
+      socialCreateElement(
+        "p", "",
+        post.content || "Media post"
+      )
+    );
+
+    card.appendChild(
+      socialCreateElement(
+        "small", "",
+        "Status: " + (post.status || "UNKNOWN") +
+        " | Reports: " + (post.report_count || 0)
+      )
+    );
+
+    card.appendChild(
+      socialCreateElement(
+        "p", "",
+        "Submitted: " + (post.created_at || "Unknown")
+      )
+    );
+
+    if (post.media_id) {
+      card.appendChild(
+        socialCreateElement(
+          "p", "muted",
+          "Media attachment: " + post.media_id
+        )
+      );
+    }
+
+    if (currentSocialView === "PENDING") {
+      card.appendChild(
+        socialActionButton(
+          "Approve",
+          "APPROVE_POST",
+          post.id
+        )
+      );
+
+      card.appendChild(
+        socialActionButton(
+          "Reject",
+          "REJECT_POST",
+          post.id
+        )
+      );
+    }
+
+    target.appendChild(card);
+  });
+}
+
+function socialRenderReports(reports) {
+  const target = document.getElementById("socialResults");
+  if (!target) return;
+
+  target.replaceChildren();
+
+  if (!reports.length) {
+    target.textContent = "There are no open content reports.";
+    return;
+  }
+
+  reports.forEach(report => {
+    const card = socialCreateElement("div", "social-record");
+
+    card.appendChild(
+      socialCreateElement(
+        "strong", "",
+        "Report: " + (report.reason || "Unspecified")
+      )
+    );
+
+    card.appendChild(
+      socialCreateElement(
+        "p", "",
+        report.post_content || "Post content unavailable."
+      )
+    );
+
+    card.appendChild(
+      socialCreateElement(
+        "small", "",
+        "Reported by: " + (report.reporter_name || "Member") +
+        " | Post owner: " + (report.post_owner_name || "Unknown")
+      )
+    );
+
+    if (report.details) {
+      card.appendChild(
+        socialCreateElement("p", "", report.details)
+      );
+    }
+
+    card.appendChild(
+      socialActionButton(
+        "Resolve",
+        "RESOLVE_REPORT",
+        report.report_id
+      )
+    );
+
+    card.appendChild(
+      socialActionButton(
+        "Dismiss",
+        "DISMISS_REPORT",
+        report.report_id
+      )
+    );
+
+    card.appendChild(
+      socialActionButton(
+        "Remove Post",
+        "REMOVE_REPORTED_POST",
+        report.report_id
+      )
+    );
+
+    target.appendChild(card);
+  });
+}
+
+async function socialOpenView(view) {
+  currentSocialView = view;
+
+  const title = document.getElementById("socialViewTitle");
+
+  if (title) {
+    const titles = {
+      PENDING: "Pending Social Approvals",
+      APPROVED: "Approved Social Posts",
+      REPORTS: "Reported Content",
+      MEMBERS: "Social Member Activity"
+    };
+
+    title.textContent = titles[view] || "Social Overview";
+  }
+
+  socialShowMessage("Loading social records...");
+  socialClearResults();
+
+  try {
+    await socialLoadSummary();
+
+    if (view === "MEMBERS") {
+      socialRenderMembers();
+      socialShowMessage("Member activity figures loaded.");
+      return;
+    }
+
+    if (view === "REPORTS") {
+      const data = await api(
+        "/api/admin/social/reports?limit=25"
+      );
+
+      socialRenderReports(
+        records(data, "reports")
+      );
+
+      socialShowMessage(
+        records(data, "reports").length +
+        " open reports loaded."
+      );
+
+      return;
+    }
+
+    const data = await api(
+      "/api/admin/social/posts?status=" +
+      encodeURIComponent(view) +
+      "&limit=25"
+    );
+
+    const posts = records(data, "posts");
+
+    socialRenderPosts(posts);
+
+    socialShowMessage(
+      posts.length + " posts loaded."
+    );
+
+  } catch (error) {
+    socialShowMessage(error.message, true);
+  }
+}
+
+async function socialRefresh() {
+  if (currentSocialView === "OVERVIEW") {
+    try {
+      await socialLoadSummary();
+      socialShowMessage("Social figures refreshed.");
+    } catch (error) {
+      socialShowMessage(error.message, true);
+    }
+
+    return;
+  }
+
+  await socialOpenView(currentSocialView);
+}
+
+/* SOCIAL GRID BUTTONS */
+
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-social-view]");
+  if (!button) return;
+
+  await socialOpenView(button.dataset.socialView);
+});
+
+/* LOAD SOCIAL ONLY WHEN ITS SECTION OPENS */
+
+document.querySelectorAll('[data-section="social"]')
+  .forEach(button => {
+    button.addEventListener("click", async () => {
+      currentSocialView = "OVERVIEW";
+
+      try {
+        await socialLoadSummary();
+        socialShowMessage("Social management overview loaded.");
+      } catch (error) {
+        socialShowMessage(error.message, true);
+      }
+    });
+  });
+
+/* SOCIAL MODERATION ACTIONS */
+
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-social-action]");
+  if (!button) return;
+
+  const action = button.dataset.socialAction;
+  const id = button.dataset.id;
+
+  if (!id) return;
+
+  if (!confirm("Confirm this social management action?")) {
+    return;
+  }
+
+  button.disabled = true;
+
+  try {
+    if (action === "APPROVE_POST" ||
+        action === "REJECT_POST") {
+
+      await api("/api/admin/social/posts/decision", {
+        method: "POST",
+        body: JSON.stringify({
+          post_id: id,
+          decision: action === "APPROVE_POST"
+            ? "APPROVED"
+            : "REJECTED",
+          note: ""
+        })
+      });
+    }
+
+    if (action === "RESOLVE_REPORT" ||
+        action === "DISMISS_REPORT" ||
+        action === "REMOVE_REPORTED_POST") {
+
+      const decisions = {
+        RESOLVE_REPORT: "RESOLVED",
+        DISMISS_REPORT: "DISMISSED",
+        REMOVE_REPORTED_POST: "REMOVE_POST"
+      };
+
+      await api("/api/admin/social/reports/decision", {
+        method: "POST",
+        body: JSON.stringify({
+          report_id: id,
+          decision: decisions[action],
+          note: ""
+        })
+      });
+    }
+
+    await socialOpenView(currentSocialView);
+
+  } catch (error) {
+    socialShowMessage(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+/* SOCIAL REFRESH BUTTON */
+
+document.getElementById("socialRefresh")
+  ?.addEventListener("click", socialRefresh);
 /* NAVIGATION */
 
 document.querySelectorAll("[data-section]").forEach(button => {
