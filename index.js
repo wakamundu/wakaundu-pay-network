@@ -4814,7 +4814,6 @@ async function socialMarkAllNotificationsRead(db, session) {
    WAKAÛNDŪ LIVE — APPROVED BROADCASTER SYSTEM
    Add above: async function handle(request, env)
    ========================================================= */
-
 async function ensureWakaunduLiveTables(db) {
   const statements = [
     `CREATE TABLE IF NOT EXISTS wp_live_broadcaster_applications (
@@ -4842,24 +4841,24 @@ async function ensureWakaunduLiveTables(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
     `CREATE INDEX IF NOT EXISTS idx_live_shows_status
-      ON wp_live_shows(status, started_at)`
+      ON wp_live_shows(status, started_at)`,
+    `CREATE TABLE IF NOT EXISTS wp_live_signals (
+      id TEXT PRIMARY KEY,
+      show_id TEXT NOT NULL,
+      from_member TEXT NOT NULL,
+      to_member TEXT NOT NULL,
+      signal_type TEXT NOT NULL,
+      signal_data TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_live_signals_recipient
+      ON wp_live_signals(show_id, to_member, created_at)`
   ];
-`CREATE TABLE IF NOT EXISTS wp_live_signals (
-  id TEXT PRIMARY KEY,
-  show_id TEXT NOT NULL,
-  from_member TEXT NOT NULL,
-  to_member TEXT NOT NULL,
-  signal_type TEXT NOT NULL,
-  signal_data TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL
-)`,
-`CREATE INDEX IF NOT EXISTS idx_live_signals_recipient
-  ON wp_live_signals(show_id, to_member, created_at)`
+
   for (const sql of statements) {
     await db.prepare(sql).run();
   }
 }
-
 /* MEMBER IDENTITY */
 
 async function liveMemberId(session) {
