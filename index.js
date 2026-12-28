@@ -5872,6 +5872,659 @@ async function liveGetSignals(db, session, showId) {
 }
 
 /* END WEBRTC LIVE SIGNAL SERVER */
+
+/* =========================================================
+   WAKAÛNDŪ PAY MARKETPLACE — DATABASE OPERATIONS
+   ========================================================= */
+
+function marketId(prefix) {
+  return prefix + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
+}
+
+function marketMember(session) {
+  requireMember(session);
+  return session.member_id;
+}
+
+async function marketListing(db, id) {
+  return db.prepare(`
+    SELECT * FROM wp_market_listings WHERE id = ? LIMIT 1
+  `).bind(id).first();
+}
+
+async function marketRequest(db, id) {
+  return db.prepare(`
+    SELECT * FROM wp_service_requests WHERE id = ? LIMIT 1
+  `).bind(id).first();
+}
+
+async function marketOrder(db, id) {
+  return db.prepare(`
+    SELECT * FROM wp_market_orders WHERE id = ? LIMIT 1
+  `).bind(id).first();
+}
+
+/* BROWSE LISTINGS */
+
+async function marketListListings(db, session, url) {
+  const memberId = session.role === "member"
+    ? session.member_id
+    : null;
+
+  const type = clean(url.searchParams.get("type"), 30).toUpperCase();
+  const category = clean(url.searchParams.get("category"), 80);
+  const mine = url.searchParams.get("mine") === "1";
+
+  let sql = "SELECT * FROM wp_market_listings WHERE ";
+  const params = [];
+
+  if (session.role === "ceo" || session.role === "md") {
+    sql += "1 = 1";
+  } else if (mine) {
+    sql += "member_id = ?";
+    params.push(memberId);
+  } else {
+    sql += "(status = 'ACTIVE' OR member_id = ?)";
+    params.push(memberId);
+  }
+
+  if (type) {
+    if (!["PRODUCT", "WORKMANSHIP"].includes(type)) {
+      fail(400, "Invalid listing type.");
+    }
+    sql += " AND listing_type = ?";
+    params.push(type);
+  }
+
+  if (category) {
+    sql += " AND category = ?";
+    params.push(category);
+  }
+
+  sql += " ORDER BY created_at DESC LIMIT 200";
+
+  const result = await db.prepare(sql).bind(...params).all();
+
+  return {
+    success: true,
+    listings: result.results || []
+  };
+}
+
+/* CREATE LISTING */
+
+async function marketCreateListing(db, session, data) {
+  const memberId = marketMember(session);
+
+  const type = clean(data.listingType || data.listing_type, 30)
+    .toUpperCase();
+
+  const title = clean(data.title, 120);
+  const description = clean(data.description, 2000);
+  const category = clean(data.category, 80);
+  const location = clean(data.location, 160);
+
+  if (!["PRODUCT", "WORKMANSHIP"].includes(type)) {
+    fail(400, "Choose PRODUCT or WORKMANSHIP.");
+  }
+
+  if (!title || !description || !category || !location) {
+    fail(400, "Title, description, category and location are required.");
+  }
+
+  let price = null;
+
+  if (data.price !== undefined && data.price !== null && data.price !== "") {
+    price = Number(data.price);
+
+    if (!Number.isFinite(price) || price < 0 || price > 1000000000) {
+      fail(400, "Enter a valid price.");
+    }
+  }
+
+  const id = marketId("LST");
+
+  await db.prepare(`
+    INSERT INTO wp_market_listings (
+      id, member_id, listing_type, title, description,
+      category, price, currency, location, image_url,
+      availability, status
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'KES', ?, ?, 'AVAILABLE', 'ACTIVE')
+  `).bind(
+    id,
+    memberId,
+    type,
+    title,
+    description,
+    category,
+    price,
+    location,
+    clean(data.imageUrl || data.image_url, 1000) || null
+  ).run();
+
+  await audit(db, session, "MARKET_LISTING_CREATED", {
+    listing_id: id,
+    listing_type: type
+  });
+
+  return {
+    success: true,
+    message: "Your marketplace listing has been published.",
+    listing: await marketListing(db, id)
+  };
+}
+
+/* CHANGE LISTING STATUS */
+
+async function marketUpdateListing(db, session, listingId, data) {
+  const listing = await marketListing(db, listingId);
+
+  if (!listing) fail(404, "Listing not found.");
+
+  if (
+    session.role === "member" &&
+    listing.member_id !== session.member_id
+  ) {
+    fail(403, "You can only manage your own listings.");
+  }
+
+  const status = clean(data.status, 20).toUpperCase();
+
+  if (!["ACTIVE", "PAUSED", "SOLD", "REMOVED"].includes(status)) {
+    fail(400, "Invalid listing status.");
+  }
+
+  if (
+    session.role === "member" &&
+    status === "REMOVED"
+  ) {
+    fail(403, "Contact customer care to remove a listing permanently.");
+  }
+
+  await db.prepare(`
+    UPDATE wp_market_listings
+    SET status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(status, listingId).run();
+
+  await audit(db, session, "MARKET_LISTING_STATUS_CHANGED", {
+    listing_id: listingId,
+    status
+  });
+
+  return {
+    success: true,
+    listing: await marketListing(db, listingId)
+  };
+}
+
+/* CREATE SERVICE REQUEST */
+
+async function marketCreateRequest(db, session, data) {
+  const memberId = marketMember(session);
+
+  const title = clean(data.title, 120);
+  const description = clean(data.description, 2000);
+  const category = clean(data.category, 80);
+  const location = clean(data.location, 160);
+
+  if (!title || !description || !category || !location) {
+    fail(400, "Title, description, category and location are required.");
+  }
+
+  let budget = null;
+
+  if (data.budget !== undefined && data.budget !== null && data.budget !== "") {
+    budget = Number(data.budget);
+
+    if (!Number.isFinite(budget) || budget < 0 || budget > 1000000000) {
+      fail(400, "Enter a valid budget.");
+    }
+  }
+
+  const id = marketId("REQ");
+
+  await db.prepare(`
+    INSERT INTO wp_service_requests (
+      id, requester_id, title, description,
+      category, location, budget, currency,
+      needed_by, status
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'KES', ?, 'OPEN')
+  `).bind(
+    id,
+    memberId,
+    title,
+    description,
+    category,
+    location,
+    budget,
+    clean(data.neededBy || data.needed_by, 40) || null
+  ).run();
+
+  await audit(db, session, "MARKET_SERVICE_REQUEST_CREATED", {
+    request_id: id
+  });
+
+  return {
+    success: true,
+    message: "Your service request has been published.",
+    request: await marketRequest(db, id)
+  };
+}
+
+/* BROWSE SERVICE REQUESTS */
+
+async function marketListRequests(db, session, url) {
+  const category = clean(url.searchParams.get("category"), 80);
+  const mine = url.searchParams.get("mine") === "1";
+
+  let sql = "SELECT * FROM wp_service_requests WHERE ";
+  const params = [];
+
+  if (session.role !== "member") {
+    sql += "1 = 1";
+  } else if (mine) {
+    sql += "requester_id = ?";
+    params.push(session.member_id);
+  } else {
+    sql += "(status = 'OPEN' OR requester_id = ?)";
+    params.push(session.member_id);
+  }
+
+  if (category) {
+    sql += " AND category = ?";
+    params.push(category);
+  }
+
+  sql += " ORDER BY created_at DESC LIMIT 200";
+
+  const result = await db.prepare(sql).bind(...params).all();
+
+  return {
+    success: true,
+    requests: result.results || []
+  };
+}
+
+/* SUBMIT SERVICE OFFER */
+
+async function marketCreateOffer(db, session, requestId, data) {
+  const providerId = marketMember(session);
+  const request = await marketRequest(db, requestId);
+
+  if (!request) fail(404, "Service request not found.");
+
+  if (request.requester_id === providerId) {
+    fail(403, "You cannot offer services on your own request.");
+  }
+
+  if (request.status !== "OPEN") {
+    fail(400, "This service request is no longer accepting offers.");
+  }
+
+  const message = clean(data.message, 1500);
+  const price = Number(data.price);
+  const days = data.estimatedDays === undefined
+    ? null
+    : Number(data.estimatedDays);
+
+  if (!message) fail(400, "Enter an offer message.");
+
+  if (!Number.isFinite(price) || price < 0 || price > 1000000000) {
+    fail(400, "Enter a valid offer price.");
+  }
+
+  if (
+    days !== null &&
+    (!Number.isInteger(days) || days < 1 || days > 3650)
+  ) {
+    fail(400, "Enter a valid estimated number of days.");
+  }
+
+  const id = marketId("OFR");
+
+  try {
+    await db.prepare(`
+      INSERT INTO wp_service_offers (
+        id, request_id, provider_id, message,
+        price, currency, estimated_days, status
+      )
+      VALUES (?, ?, ?, ?, ?, 'KES', ?, 'PENDING')
+    `).bind(
+      id,
+      requestId,
+      providerId,
+      message,
+      price,
+      days
+    ).run();
+  } catch (error) {
+    if (String(error.message || "").includes("UNIQUE")) {
+      fail(409, "You have already submitted an offer for this request.");
+    }
+    throw error;
+  }
+
+  await audit(db, session, "MARKET_SERVICE_OFFER_CREATED", {
+    offer_id: id,
+    request_id: requestId
+  });
+
+  return {
+    success: true,
+    message: "Your offer has been submitted.",
+    offer: await db.prepare(`
+      SELECT * FROM wp_service_offers WHERE id = ?
+    `).bind(id).first()
+  };
+}
+
+/* ACCEPT OR REJECT AN OFFER */
+
+async function marketDecideOffer(db, session, offerId, data) {
+  const offer = await db.prepare(`
+    SELECT * FROM wp_service_offers WHERE id = ? LIMIT 1
+  `).bind(offerId).first();
+
+  if (!offer) fail(404, "Offer not found.");
+
+  const request = await marketRequest(db, offer.request_id);
+
+  if (!request) fail(404, "Related service request not found.");
+
+  if (
+    session.role === "member" &&
+    request.requester_id !== session.member_id
+  ) {
+    fail(403, "Only the person who posted this request can decide its offers.");
+  }
+
+  if (request.status !== "OPEN" || offer.status !== "PENDING") {
+    fail(400, "This offer is no longer available for decision.");
+  }
+
+  const decision = clean(data.decision || data.status, 20).toUpperCase();
+
+  if (!["ACCEPTED", "REJECTED"].includes(decision)) {
+    fail(400, "Decision must be ACCEPTED or REJECTED.");
+  }
+
+  if (decision === "REJECTED") {
+    await db.prepare(`
+      UPDATE wp_service_offers
+      SET status = 'REJECTED', updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(offerId).run();
+
+    await audit(db, session, "MARKET_OFFER_REJECTED", {
+      offer_id: offerId
+    });
+
+    return { success: true, message: "Offer rejected." };
+  }
+
+  const orderId = marketId("ORD");
+
+  await db.batch([
+    db.prepare(`
+      UPDATE wp_service_offers
+      SET status = 'ACCEPTED', updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(offerId),
+
+    db.prepare(`
+      UPDATE wp_service_offers
+      SET status = 'REJECTED', updated_at = datetime('now')
+      WHERE request_id = ? AND id != ? AND status = 'PENDING'
+    `).bind(offer.request_id, offerId),
+
+    db.prepare(`
+      UPDATE wp_service_requests
+      SET status = 'OFFER_SELECTED',
+          selected_offer_id = ?,
+          updated_at = datetime('now')
+      WHERE id = ? AND status = 'OPEN'
+    `).bind(offerId, request.id),
+
+    db.prepare(`
+      INSERT INTO wp_market_orders (
+        id, listing_id, service_request_id, offer_id,
+        buyer_id, seller_id, title, agreed_price,
+        currency, status, payment_status
+      )
+      VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'KES',
+              'REQUESTED', 'NOT_REQUESTED')
+    `).bind(
+      orderId,
+      request.id,
+      offerId,
+      request.requester_id,
+      offer.provider_id,
+      request.title,
+      offer.price
+    )
+  ]);
+
+  await audit(db, session, "MARKET_OFFER_ACCEPTED", {
+    offer_id: offerId,
+    order_id: orderId
+  });
+
+  return {
+    success: true,
+    message: "Offer accepted. An order has been created.",
+    order: await marketOrder(db, orderId)
+  };
+}
+
+/* BUY A LISTED PRODUCT */
+
+async function marketCreateOrder(db, session, data) {
+  const buyerId = marketMember(session);
+  const listingId = clean(data.listingId || data.listing_id, 100);
+
+  if (!listingId) fail(400, "Listing ID is required.");
+
+  const listing = await marketListing(db, listingId);
+
+  if (!listing || listing.status !== "ACTIVE") {
+    fail(404, "This listing is not available.");
+  }
+
+  if (listing.listing_type !== "PRODUCT") {
+    fail(400, "Use a service offer for workmanship listings.");
+  }
+
+  if (listing.member_id === buyerId) {
+    fail(400, "You cannot buy your own listing.");
+  }
+
+  if (listing.price === null || Number(listing.price) < 0) {
+    fail(400, "This listing has no valid purchase price.");
+  }
+
+  const id = marketId("ORD");
+
+  await db.prepare(`
+    INSERT INTO wp_market_orders (
+      id, listing_id, service_request_id, offer_id,
+      buyer_id, seller_id, title, agreed_price,
+      currency, status, payment_status, buyer_note
+    )
+    VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, 'KES',
+            'REQUESTED', 'NOT_REQUESTED', ?)
+  `).bind(
+    id,
+    listing.id,
+    buyerId,
+    listing.member_id,
+    listing.title,
+    Number(listing.price),
+    clean(data.note || data.buyerNote, 1000) || null
+  ).run();
+
+  await audit(db, session, "MARKET_ORDER_CREATED", {
+    order_id: id,
+    listing_id: listing.id
+  });
+
+  return {
+    success: true,
+    message: "Purchase request sent to the seller.",
+    order: await marketOrder(db, id)
+  };
+}
+
+/* LIST MEMBER ORDERS */
+
+async function marketListOrders(db, session, url) {
+  let sql = "SELECT * FROM wp_market_orders WHERE ";
+  const params = [];
+
+  if (session.role === "member") {
+    sql += "(buyer_id = ? OR seller_id = ?)";
+    params.push(session.member_id, session.member_id);
+  } else {
+    sql += "1 = 1";
+  }
+
+  const status = clean(url.searchParams.get("status"), 30).toUpperCase();
+
+  if (status) {
+    sql += " AND status = ?";
+    params.push(status);
+  }
+
+  sql += " ORDER BY created_at DESC LIMIT 200";
+
+  const result = await db.prepare(sql).bind(...params).all();
+
+  return {
+    success: true,
+    orders: result.results || []
+  };
+}
+
+/* UPDATE ORDER STATUS */
+
+async function marketUpdateOrder(db, session, orderId, data) {
+  const order = await marketOrder(db, orderId);
+
+  if (!order) fail(404, "Order not found.");
+
+  const status = clean(data.status, 30).toUpperCase();
+
+  if (![
+    "ACCEPTED", "IN_PROGRESS", "COMPLETED",
+    "CANCELLED", "REJECTED"
+  ].includes(status)) {
+    fail(400, "Invalid order status.");
+  }
+
+  if (session.role === "member") {
+    const isBuyer = order.buyer_id === session.member_id;
+    const isSeller = order.seller_id === session.member_id;
+
+    if (!isBuyer && !isSeller) {
+      fail(403, "You do not have access to this order.");
+    }
+
+    if (isBuyer && !isSeller && status !== "CANCELLED") {
+      fail(403, "Buyers may only cancel an order.");
+    }
+
+    if (isSeller && !isBuyer && status === "CANCELLED") {
+      fail(403, "Only the buyer or staff can cancel this order.");
+    }
+  }
+
+  const allowed = {
+    REQUESTED: ["ACCEPTED", "REJECTED", "CANCELLED"],
+    ACCEPTED: ["IN_PROGRESS", "CANCELLED"],
+    IN_PROGRESS: ["COMPLETED", "CANCELLED"],
+    COMPLETED: [],
+    CANCELLED: [],
+    REJECTED: []
+  };
+
+  if (!(allowed[order.status] || []).includes(status)) {
+    fail(400, "This order status change is not allowed.");
+  }
+
+  await db.prepare(`
+    UPDATE wp_market_orders
+    SET status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(status, orderId).run();
+
+  if (
+    order.service_request_id &&
+    status === "COMPLETED"
+  ) {
+    await db.prepare(`
+      UPDATE wp_service_requests
+      SET status = 'COMPLETED', updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(order.service_request_id).run();
+  }
+
+  await audit(db, session, "MARKET_ORDER_STATUS_CHANGED", {
+    order_id: orderId,
+    status
+  });
+
+  return {
+    success: true,
+    order: await marketOrder(db, orderId)
+  };
+}
+
+/* CEO / MD MARKETPLACE OVERVIEW */
+
+async function marketAdminSummary(db, session) {
+  requireStaff(session);
+
+  const queries = await Promise.all([
+    db.prepare(`
+      SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS active
+      FROM wp_market_listings
+    `).first(),
+
+    db.prepare(`
+      SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) AS open
+      FROM wp_service_requests
+    `).first(),
+
+    db.prepare(`
+      SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending
+      FROM wp_service_offers
+    `).first(),
+
+    db.prepare(`
+      SELECT COUNT(*) AS total,
+        SUM(CASE WHEN status = 'REQUESTED' THEN 1 ELSE 0 END) AS requested,
+        SUM(CASE WHEN status = 'IN_PROGRESS' THEN 1 ELSE 0 END) AS in_progress,
+        SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed
+      FROM wp_market_orders
+    `).first()
+  ]);
+
+  return {
+    success: true,
+    listings: queries[0],
+    serviceRequests: queries[1],
+    offers: queries[2],
+    orders: queries[3]
+  };
+}
+
+/* END MARKETPLACE DATABASE OPERATIONS */
+
 /* =========================================================
    F. ROUTER
    ========================================================= */
@@ -5979,7 +6632,85 @@ if (method === "POST") {
 
   /* -------------------- AUTHENTICATED ROUTES -------------------- */
 const session = await requireSession(db, request);
-     /* SOCIAL STAFF MANAGEMENT — CEO AND MD */
+    
+  /* =======================================================
+     MARKETPLACE — MEMBER AND STAFF ROUTES
+     ======================================================= */
+
+  if (method === "GET" && path === "/api/market/listings") {
+    return marketListListings(db, session, url);
+  }
+
+  if (method === "POST" && path === "/api/market/listings") {
+    return marketCreateListing(db, session, data);
+  }
+
+  const marketListingMatch = path.match(
+    /^\/api\/market\/listings\/([^/]+)\/status$/
+  );
+
+  if (marketListingMatch && method === "POST") {
+    return marketUpdateListing(
+      db, session, marketListingMatch[1], data
+    );
+  }
+
+  if (method === "GET" && path === "/api/market/requests") {
+    return marketListRequests(db, session, url);
+  }
+
+  if (method === "POST" && path === "/api/market/requests") {
+    return marketCreateRequest(db, session, data);
+  }
+
+  const marketOfferCreateMatch = path.match(
+    /^\/api\/market\/requests\/([^/]+)\/offers$/
+  );
+
+  if (marketOfferCreateMatch && method === "POST") {
+    return marketCreateOffer(
+      db, session, marketOfferCreateMatch[1], data
+    );
+  }
+
+  const marketOfferDecisionMatch = path.match(
+    /^\/api\/market\/offers\/([^/]+)\/decision$/
+  );
+
+  if (marketOfferDecisionMatch && method === "POST") {
+    return marketDecideOffer(
+      db, session, marketOfferDecisionMatch[1], data
+    );
+  }
+
+  if (method === "GET" && path === "/api/market/orders") {
+    return marketListOrders(db, session, url);
+  }
+
+  if (method === "POST" && path === "/api/market/orders") {
+    return marketCreateOrder(db, session, data);
+  }
+
+  const marketOrderStatusMatch = path.match(
+    /^\/api\/market\/orders\/([^/]+)\/status$/
+  );
+
+  if (marketOrderStatusMatch && method === "POST") {
+    return marketUpdateOrder(
+      db, session, marketOrderStatusMatch[1], data
+    );
+  }
+
+  if (
+    method === "GET" &&
+    path === "/api/admin/marketplace/summary"
+  ) {
+    return marketAdminSummary(db, session);
+  }
+
+  /* END MARKETPLACE ROUTES */
+
+   /* SOCIAL STAFF MANAGEMENT — CEO AND MD */
 
   if (method === "GET" && path === "/api/admin/social/summary") {
     return socialAdminSummary(db, session);
@@ -6864,11 +7595,22 @@ export default {
 
       const requestPath = new URL(request.url).pathname;
 
+      
       const needsSocialSetup =
-  requestPath.startsWith("/api/social/") ||
-  requestPath.startsWith("/api/admin/social/") ||
-         
+        requestPath.startsWith("/api/social/") ||
+        requestPath.startsWith("/api/admin/social/");
+
+      const needsMarketplaceSetup =
+        requestPath.startsWith("/api/market/") ||
+        requestPath.startsWith("/api/admin/marketplace/");
+
+      if (needsMarketplaceSetup) {
+        // The marketplace tables were created manually in D1.
+        // No registration, login or member data is modified.
+      }
+
       if (needsSocialSetup) {
+
         await ensureSocialTables(env.DB);
         await ensureSocialCompatibilityColumns(env.DB);
         await ensureSocialCallTables(env.DB);
