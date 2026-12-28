@@ -57,22 +57,43 @@ function equal(a, b) {
 }
 
 function normalizePhone(value) {
-  let phone = String(value ?? "").replace(/[^\d+]/g, "");
+  let phone = String(value ?? "").trim();
 
-  if (phone.startsWith("+")) phone = phone.slice(1);
-  if (phone.startsWith("0") && phone.length === 10) {
-    phone = "254" + phone.slice(1);
-  } else if (phone.startsWith("7") && phone.length === 9) {
-    phone = "254" + phone;
-  } else if (phone.startsWith("1") && phone.length === 9) {
-    phone = "254" + phone;
+  // Remove spaces, brackets and hyphens.
+  phone = phone.replace(/[\s().-]/g, "");
+
+  if (!phone) {
+    fail(400, "Enter your phone number.");
   }
 
-  if (!/^254[17]\d{8}$/.test(phone)) {
-    fail(400, "Enter a valid Kenyan mobile number.");
+  // Convert 00 international prefix to +.
+  if (phone.startsWith("00")) {
+    phone = "+" + phone.slice(2);
   }
 
-  return "+" + phone;
+  // Kenyan local mobile formats.
+  if (/^0[17]\d{8}$/.test(phone)) {
+    phone = "+254" + phone.slice(1);
+  } else if (/^[17]\d{8}$/.test(phone)) {
+    phone = "+254" + phone;
+  }
+
+  // International format.
+  else if (/^\+?[1-9]\d{7,14}$/.test(phone)) {
+    if (!phone.startsWith("+")) {
+      phone = "+" + phone;
+    }
+  } else {
+    fail(400, "Enter a valid international phone number.");
+  }
+
+  const digits = phone.replace(/\D/g, "");
+
+  if (!/^[1-9]\d{7,14}$/.test(digits)) {
+    fail(400, "Invalid phone number.");
+  }
+
+  return "+" + digits;
 }
 
 function validAmount(value) {
