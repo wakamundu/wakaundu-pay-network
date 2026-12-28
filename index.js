@@ -423,6 +423,7 @@ async function authenticate(request, db, requiredRole = null) {
 
 /* -------------------- MEMBER REGISTRATION -------------------- */
 
+
 async function registerMember(db, data) {
   const fullName = clean(data.fullName || data.full_name, 120);
   const phone = normalizePhone(data.phone);
@@ -450,14 +451,16 @@ async function registerMember(db, data) {
   const phonePlaceholders = phoneCandidates.map(() => "?").join(", ");
 
   const existingCustomer = await db.prepare(`
-    SELECT id FROM wp_customers
+    SELECT id
+    FROM wp_customers
     WHERE phone IN (${phonePlaceholders})
        OR id_number = ?
     LIMIT 1
   `).bind(...phoneCandidates, idNumber).first();
 
   const existingMember = await db.prepare(`
-    SELECT id FROM wp_members
+    SELECT id
+    FROM wp_members
     WHERE phone IN (${phonePlaceholders})
        OR id_number = ?
     LIMIT 1
@@ -477,20 +480,83 @@ async function registerMember(db, data) {
 
   await db.batch([
     db.prepare(`
-      INSERT INTO wp_auth_users
-      (
-        id, member_id, phone, role,
-        pin_salt, pin_hash, created_at
+      INSERT INTO wp_customers (
+        id,
+        full_name,
+        phone,
+        id_type,
+        id_number,
+        pin_hash,
+        pin_salt,
+        status,
+        created_at
       )
-      VALUES (?, ?, ?, 'member', ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+    `).bind(
+      memberId,
+      fullName,
+      phone,
+      cleanIdType,
+      idNumber,
+      pinData.hash,
+      pinData.salt,
+      now
+    ),
+
+    db.prepare(`
+      INSERT INTO wp_members (
+        id,
+        full_name,
+        phone,
+        id_type,
+        id_number,
+        status,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?)
+    `).bind(
+      memberId,
+      fullName,
+      phone,
+      cleanIdType,
+      idNumber,
+      now
+    ),
+
+    db.prepare(`
+      INSERT INTO wp_auth_users (
+        id,
+        member_id,
+        role,
+        pin_salt,
+        pin_hash,
+        created_at
+      )
+      VALUES (?, ?, 'member', ?, ?, ?)
     `).bind(
       authId,
       memberId,
-      phone,
       pinData.salt,
       pinData.hash,
       now
     ),
+
+    db.prepare(`
+      INSERT INTO wp_wallets (
+        wallet_id,
+        member_id,
+        available,
+        savings,
+        locked,
+        created_at
+      )
+      VALUES (?, ?, 0, 0, 0, ?)
+    `).bind(
+      walletId,
+      memberId,
+      now
+    )
+  ]);
 
   await audit(
     db,
