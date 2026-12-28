@@ -2121,6 +2121,7 @@ async function getAllMembers(db, session) {
       COALESCE(w.locked, 0) AS locked
     FROM wp_members m
     LEFT JOIN wp_wallets w ON w.member_id = m.id
+    WHERE UPPER(COALESCE(m.status, 'ACTIVE')) <> 'DELETED'
     ORDER BY m.created_at DESC
     LIMIT 1000
   `).all();
