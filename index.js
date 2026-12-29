@@ -5891,7 +5891,54 @@ async function marketListListings(db, session, url) {
     listings: result.results || []
   };
 }
+/* MARKETPLACE QUANTITY COMPATIBILITY — ADDITIVE ONLY */
 
+async function ensureMarketCompatibilityColumns(db) {
+  const additions = [
+    ["wp_market_listings", "stock_quantity",
+      "INTEGER NOT NULL DEFAULT 1"],
+    ["wp_market_orders", "requested_quantity",
+      "INTEGER NOT NULL DEFAULT 1"],
+    ["wp_market_orders", "approved_quantity", "INTEGER"],
+    ["wp_market_orders", "unit_price", "REAL"]
+  ];
+
+  for (const [table, column, definition] of additions) {
+    const info = await db.prepare(
+      `PRAGMA table_info(${table})`
+    ).all();
+
+    const exists = (info.results || []).some(
+      item => item.name === column
+    );
+
+    if (!exists) {
+      await db.prepare(
+        `ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`
+      ).run();
+    }
+  }
+
+  // Keep old orders readable as one-unit orders.
+  await db.prepare(`
+    UPDATE wp_market_orders
+    SET requested_quantity = 1
+    WHERE requested_quantity IS NULL OR requested_quantity < 1
+  `).run();
+
+  await db.prepare(`
+    UPDATE wp_market_orders
+    SET unit_price = agreed_price
+    WHERE unit_price IS NULL
+  `).run();
+
+  await db.prepare(`
+    UPDATE wp_market_orders
+    SET approved_quantity = requested_quantity
+    WHERE status IN ('ACCEPTED', 'IN_PROGRESS', 'COMPLETED')
+      AND approved_quantity IS NULL
+  `).run();
+}
 /* CREATE LISTING */
 
 async function marketCreateListing(db, session, data) {
@@ -5923,15 +5970,29 @@ async function marketCreateListing(db, session, data) {
     }
   }
 
+  let stockQuantity = 1;
+
+  if (type === "PRODUCT") {
+    stockQuantity = Number(data.stockQuantity ?? data.stock_quantity ?? 1);
+
+    if (
+      !Number.isSafeInteger(stockQuantity) ||
+      stockQuantity < 1 ||
+      stockQuantity > 1000000
+    ) {
+      fail(400, "Enter a valid available stock quantity.");
+    }
+  }
+
   const id = marketId("LST");
 
   await db.prepare(`
     INSERT INTO wp_market_listings (
       id, member_id, listing_type, title, description,
       category, price, currency, location, image_url,
-      availability, status
+      availability, status, stock_quantity
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'KES', ?, ?, 'AVAILABLE', 'ACTIVE')
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'KES', ?, ?, 'AVAILABLE', 'ACTIVE', ?)
   `).bind(
     id,
     memberId,
@@ -5941,12 +6002,14 @@ async function marketCreateListing(db, session, data) {
     category,
     price,
     location,
-    clean(data.imageUrl || data.image_url, 1000) || null
+    clean(data.imageUrl || data.image_url, 1000) || null,
+    stockQuantity
   ).run();
 
   await audit(db, session, "MARKET_LISTING_CREATED", {
     listing_id: id,
-    listing_type: type
+    listing_type: type,
+    stock_quantity: stockQuantity
   });
 
   return {
@@ -6321,38 +6384,71 @@ async function marketCreateOrder(db, session, data) {
     fail(400, "You cannot buy your own listing.");
   }
 
-  if (listing.price === null || Number(listing.price) < 0) {
+  if (listing.price === null || Number(listing.price) <= 0) {
     fail(400, "This listing has no valid purchase price.");
   }
 
+  const requestedQuantity = Number(
+    data.quantity ?? data.requestedQuantity ?? 1
+  );
+
+  if (
+    !Number.isSafeInteger(requestedQuantity) ||
+    requestedQuantity < 1 ||
+    requestedQuantity > 1000000
+  ) {
+    fail(400, "Enter a valid quantity.");
+  }
+
+  const available = Number(listing.stock_quantity ?? 1);
+
+  if (available < 1) {
+    fail(409, "This product is currently out of stock.");
+  }
+
+  if (requestedQuantity > available) {
+    fail(409, `Only ${available} item(s) are currently available.`);
+  }
+
+  const unitPrice = Number(listing.price);
+  const total = Math.round(unitPrice * requestedQuantity * 100) / 100;
   const id = marketId("ORD");
 
   await db.prepare(`
     INSERT INTO wp_market_orders (
       id, listing_id, service_request_id, offer_id,
       buyer_id, seller_id, title, agreed_price,
-      currency, status, payment_status, buyer_note
+      currency, status, payment_status, buyer_note,
+      requested_quantity, approved_quantity, unit_price
     )
-    VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, 'KES',
-            'REQUESTED', 'NOT_REQUESTED', ?)
+    VALUES (
+      ?, ?, NULL, NULL, ?, ?, ?, ?,
+      'KES', 'REQUESTED', 'NOT_REQUESTED', ?,
+      ?, NULL, ?
+    )
   `).bind(
     id,
     listing.id,
     buyerId,
     listing.member_id,
     listing.title,
-    Number(listing.price),
-    clean(data.note || data.buyerNote, 1000) || null
+    total,
+    clean(data.note || data.buyerNote, 1000) || null,
+    requestedQuantity,
+    unitPrice
   ).run();
 
   await audit(db, session, "MARKET_ORDER_CREATED", {
     order_id: id,
-    listing_id: listing.id
+    listing_id: listing.id,
+    requested_quantity: requestedQuantity,
+    unit_price: unitPrice,
+    requested_total: total
   });
 
   return {
     success: true,
-    message: "Purchase request sent to the seller.",
+    message: "Your quantity request has been sent to the seller for approval.",
     order: await marketOrder(db, id)
   };
 }
@@ -6386,7 +6482,237 @@ async function marketListOrders(db, session, url) {
     orders: result.results || []
   };
 }
+/* SELLER APPROVAL, SMALLER QUANTITY OFFER AND BUYER CONFIRMATION */
 
+async function marketDecideOrder(db, session, orderId, data) {
+  const order = await marketOrder(db, orderId);
+
+  if (!order) fail(404, "Order not found.");
+
+  const decision = clean(data.decision, 30).toUpperCase();
+  const isMember = session.role === "member";
+  const isSeller = isMember && order.seller_id === session.member_id;
+  const isBuyer = isMember && order.buyer_id === session.member_id;
+
+  if (!isSeller && !isBuyer) {
+    fail(403, "You do not have permission to decide this order.");
+  }
+
+  const listing = order.listing_id
+    ? await marketListing(db, order.listing_id)
+    : null;
+
+  if (!listing) fail(404, "The original listing could not be found.");
+
+  const requested = Number(order.requested_quantity || 1);
+  const unitPrice = Number(order.unit_price ?? listing.price);
+  const available = Number(listing.stock_quantity ?? 1);
+
+  if (!Number.isSafeInteger(requested) || requested < 1) {
+    fail(400, "This order has an invalid requested quantity.");
+  }
+
+  if (isSeller) {
+    if (order.status !== "REQUESTED") {
+      fail(409, "This request has already been decided.");
+    }
+
+    if (decision === "REJECT") {
+      await db.prepare(`
+        UPDATE wp_market_orders
+        SET status = 'REJECTED', updated_at = datetime('now')
+        WHERE id = ? AND status = 'REQUESTED'
+      `).bind(orderId).run();
+
+      await audit(db, session, "MARKET_ORDER_REJECTED", {
+        order_id: orderId
+      });
+
+      return {
+        success: true,
+        message: "You rejected the purchase request.",
+        order: await marketOrder(db, orderId)
+      };
+    }
+
+    if (decision === "ACCEPT") {
+      if (requested > available) {
+        fail(409, `Only ${available} item(s) remain. Offer that quantity instead.`);
+      }
+
+      const total = Math.round(unitPrice * requested * 100) / 100;
+
+      // Conditional stock update prevents accepting more stock than exists.
+      const stockResult = await db.prepare(`
+        UPDATE wp_market_listings
+        SET stock_quantity = stock_quantity - ?
+        WHERE id = ? AND stock_quantity >= ? AND status = 'ACTIVE'
+      `).bind(requested, listing.id, requested).run();
+
+      if (!stockResult.meta || stockResult.meta.changes !== 1) {
+        fail(409, "Stock changed before approval. Refresh and try again.");
+      }
+
+      const orderResult = await db.prepare(`
+        UPDATE wp_market_orders
+        SET status = 'ACCEPTED',
+            approved_quantity = ?,
+            agreed_price = ?,
+            updated_at = datetime('now')
+        WHERE id = ? AND status = 'REQUESTED'
+      `).bind(requested, total, orderId).run();
+
+      if (!orderResult.meta || orderResult.meta.changes !== 1) {
+        // Restore stock if the order could not be changed.
+        await db.prepare(`
+          UPDATE wp_market_listings
+          SET stock_quantity = stock_quantity + ?
+          WHERE id = ?
+        `).bind(requested, listing.id).run();
+
+        fail(409, "This order was already changed. Refresh your orders.");
+      }
+
+      await audit(db, session, "MARKET_ORDER_ACCEPTED", {
+        order_id: orderId,
+        approved_quantity: requested,
+        total
+      });
+
+      return {
+        success: true,
+        message: "You approved the requested quantity.",
+        order: await marketOrder(db, orderId)
+      };
+    }
+
+    if (decision === "OFFER") {
+      const offered = Number(data.quantity);
+
+      if (
+        !Number.isSafeInteger(offered) ||
+        offered < 1 ||
+        offered >= requested ||
+        offered > available
+      ) {
+        fail(400, "Offer a whole quantity smaller than the request and within available stock.");
+      }
+
+      const total = Math.round(unitPrice * offered * 100) / 100;
+
+      const result = await db.prepare(`
+        UPDATE wp_market_orders
+        SET status = 'OFFERED',
+            approved_quantity = ?,
+            agreed_price = ?,
+            updated_at = datetime('now')
+        WHERE id = ? AND status = 'REQUESTED'
+      `).bind(offered, total, orderId).run();
+
+      if (!result.meta || result.meta.changes !== 1) {
+        fail(409, "This order was already changed. Refresh your orders.");
+      }
+
+      await audit(db, session, "MARKET_ORDER_QUANTITY_OFFERED", {
+        order_id: orderId,
+        requested_quantity: requested,
+        offered_quantity: offered,
+        total
+      });
+
+      return {
+        success: true,
+        message: `You offered ${offered} item(s). The buyer must confirm before stock is reserved.`,
+        order: await marketOrder(db, orderId)
+      };
+    }
+
+    fail(400, "Choose ACCEPT, OFFER or REJECT.");
+  }
+
+  // Buyer decisions
+  if (isBuyer) {
+    if (order.status !== "OFFERED") {
+      fail(409, "There is no smaller-quantity offer awaiting your decision.");
+    }
+
+    if (decision === "DECLINE") {
+      const result = await db.prepare(`
+        UPDATE wp_market_orders
+        SET status = 'CANCELLED', updated_at = datetime('now')
+        WHERE id = ? AND status = 'OFFERED'
+      `).bind(orderId).run();
+
+      if (!result.meta || result.meta.changes !== 1) {
+        fail(409, "This offer was already decided.");
+      }
+
+      await audit(db, session, "MARKET_ORDER_OFFER_DECLINED", {
+        order_id: orderId
+      });
+
+      return {
+        success: true,
+        message: "You declined the seller's quantity offer.",
+        order: await marketOrder(db, orderId)
+      };
+    }
+
+    if (decision === "CONFIRM") {
+      const offered = Number(order.approved_quantity);
+
+      if (
+        !Number.isSafeInteger(offered) ||
+        offered < 1 ||
+        offered >= requested
+      ) {
+        fail(400, "The seller's offered quantity is invalid.");
+      }
+
+      const stockResult = await db.prepare(`
+        UPDATE wp_market_listings
+        SET stock_quantity = stock_quantity - ?
+        WHERE id = ? AND stock_quantity >= ? AND status = 'ACTIVE'
+      `).bind(offered, listing.id, offered).run();
+
+      if (!stockResult.meta || stockResult.meta.changes !== 1) {
+        fail(409, "The offered quantity is no longer available.");
+      }
+
+      const result = await db.prepare(`
+        UPDATE wp_market_orders
+        SET status = 'ACCEPTED', updated_at = datetime('now')
+        WHERE id = ? AND status = 'OFFERED'
+      `).bind(orderId).run();
+
+      if (!result.meta || result.meta.changes !== 1) {
+        await db.prepare(`
+          UPDATE wp_market_listings
+          SET stock_quantity = stock_quantity + ?
+          WHERE id = ?
+        `).bind(offered, listing.id).run();
+
+        fail(409, "This offer was already decided.");
+      }
+
+      await audit(db, session, "MARKET_ORDER_OFFER_CONFIRMED", {
+        order_id: orderId,
+        approved_quantity: offered,
+        total: Number(order.agreed_price)
+      });
+
+      return {
+        success: true,
+        message: "You confirmed the seller's quantity offer. The order is accepted.",
+        order: await marketOrder(db, orderId)
+      };
+    }
+
+    fail(400, "Choose CONFIRM or DECLINE.");
+  }
+
+  fail(403, "Order decision not permitted.");
+}
 /* UPDATE ORDER STATUS */
 
 async function marketUpdateOrder(db, session, orderId, data) {
@@ -6394,7 +6720,17 @@ async function marketUpdateOrder(db, session, orderId, data) {
 
   if (!order) fail(404, "Order not found.");
 
-  const status = clean(data.status, 30).toUpperCase();
+  if (
+  order.status === "REQUESTED" &&
+  ["ACCEPTED", "REJECTED"].includes(status)
+) {
+  fail(400, "Use the seller decision action to approve or reject a purchase request.");
+}
+const status = clean(data.status, 30).toUpperCase();
+   
+if (order.status === "OFFERED" && status !== "CANCELLED") {
+  fail(400, "The buyer must confirm or decline the seller's quantity offer.");
+}
 
   if (![
     "ACCEPTED", "IN_PROGRESS", "COMPLETED",
@@ -6676,7 +7012,15 @@ if (marketOfferCreateMatch && method === "POST") {
   if (method === "POST" && path === "/api/market/orders") {
     return marketCreateOrder(db, session, data);
   }
+const marketOrderDecisionMatch = path.match(
+  /^\/api\/market\/orders\/([^/]+)\/decision$/
+);
 
+if (marketOrderDecisionMatch && method === "POST") {
+  return marketDecideOrder(
+    db, session, marketOrderDecisionMatch[1], data
+  );
+}
   const marketOrderStatusMatch = path.match(
     /^\/api\/market\/orders\/([^/]+)\/status$/
   );
@@ -7590,9 +7934,8 @@ export default {
         requestPath.startsWith("/api/admin/marketplace/");
 
       if (needsMarketplaceSetup) {
-        // The marketplace tables were created manually in D1.
-        // No registration, login or member data is modified.
-      }
+  await ensureMarketCompatibilityColumns(env.DB);
+}
 
       if (needsSocialSetup) {
 
