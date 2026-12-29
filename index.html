@@ -1569,7 +1569,12 @@ main > .panel[style*="display: block"] {
       <label>Price (KSh)</label>
       <input name="price" type="number" min="0" step="0.01"
              placeholder="Enter price, or leave blank if negotiable">
-
+<label>Available stock quantity (products)</label>
+<input name="stockQuantity" type="number"
+       min="1" max="1000000" step="1" value="1">
+<p class="market-meta">
+  Enter how many items you currently have available.
+</p>
       <label>Location</label>
       <input name="location" required maxlength="160"
              placeholder="Town, area or county">
@@ -7507,15 +7512,21 @@ async function loadMarketListings() {
             ${marketEscape(item.location)}
           </p>
           <p class="market-meta">
-            ${isProduct ? "PRODUCT / GOODS" : "WORKMANSHIP / SKILLS"}
-            · ${marketEscape(item.status)}
-          </p>
+  ${isProduct ? "PRODUCT / GOODS" : "WORKMANSHIP / SKILLS"}
+  · ${marketEscape(item.status)}
+</p>
+${isProduct ? `
+  <p class="market-meta">
+    Available quantity: ${Number(item.stock_quantity ?? 1)}
+  </p>
+` : ""}
           ${
             isProduct && item.member_id !== currentCustomer.id
-              ? `<button type="button" class="action"
-                    data-market-buy="${marketEscape(item.id)}">
-                    Request to Buy
-                 </button>`
+              ?'<button type="button" class="action"
+        data-market-buy="${marketEscape(item.id)}"
+        data-market-stock="${Number(item.stock_quantity ?? 1)}">
+  Request to Buy
+</button>'
               : ""
           }
         </article>
@@ -7695,13 +7706,6 @@ async function loadMarketOrders() {
   try {
     const data = await apiRequest("/api/market/orders");
     const orders = data.orders || [];
-
-    if (!orders.length) {
-      container.innerHTML =
-        '<div class="market-empty">No marketplace orders found for your account.</div>';
-      return;
-    }
-
     const myId = String(currentCustomer.id);
 
     const myOrders = orders.filter(item =>
@@ -7711,7 +7715,7 @@ async function loadMarketOrders() {
 
     if (!myOrders.length) {
       container.innerHTML =
-        '<div class="market-empty">No orders found for your account.</div>';
+        '<div class="market-empty">No marketplace orders found for your account.</div>';
       return;
     }
 
@@ -7720,61 +7724,149 @@ async function loadMarketOrders() {
       const isBuyer = String(item.buyer_id) === myId;
       const isSeller = String(item.seller_id) === myId;
 
+      const requested = Number(item.requested_quantity || 1);
+      const approved = item.approved_quantity === null ||
+        item.approved_quantity === undefined
+          ? null
+          : Number(item.approved_quantity);
+
+      const unitPrice = Number(
+        item.unit_price ?? item.agreed_price ?? 0
+      );
+
       let actions = "";
 
-      if (status === "REQUESTED") {
-        if (isSeller) {
-          actions = `
-            <button type="button" class="action"
-              data-market-order="${marketEscape(item.id)}"
-              data-market-order-status="ACCEPTED">Accept Order</button>
+      if (status === "REQUESTED" && isSeller) {
+        const offerMaximum = Math.max(1, requested - 1);
 
-            <button type="button" class="action"
-              data-market-order="${marketEscape(item.id)}"
-              data-market-order-status="REJECTED">Reject Order</button>
-          `;
-        }
-
-        if (isBuyer) {
-          actions += `
-            <button type="button" class="action"
-              data-market-order="${marketEscape(item.id)}"
-              data-market-order-status="CANCELLED">Cancel Request</button>
-          `;
-        }
-
-      } else if (status === "ACCEPTED" && isSeller) {
         actions = `
           <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="IN_PROGRESS">Start Work</button>
-        `;
+            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-decision="ACCEPT">
+            Approve ${requested} item(s)
+          </button>
 
-      } else if (status === "IN_PROGRESS" && isSeller) {
-        actions = `
+          <div class="market-quantity-offer">
+            <label>Quantity you can supply</label>
+            <input type="number"
+              min="1"
+              max="${offerMaximum}"
+              step="1"
+              value="${offerMaximum}"
+              data-market-offer-quantity="${marketEscape(item.id)}">
+
+            <button type="button" class="action"
+              data-market-order-decision="${marketEscape(item.id)}"
+              data-market-decision="OFFER">
+              Offer Available Quantity
+            </button>
+          </div>
+
           <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="COMPLETED">Mark Completed</button>
+            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-decision="REJECT">
+            Reject Request
+          </button>
         `;
       }
+
+      if (status === "REQUESTED" && isBuyer) {
+        actions = `
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="CANCELLED">
+            Cancel Request
+          </button>
+        `;
+      }
+
+      if (status === "OFFERED" && isBuyer) {
+        actions = `
+          <p><strong>The seller can supply ${approved} item(s).</strong></p>
+          <p>Confirm this revised quantity or decline it.</p>
+
+          <button type="button" class="action"
+            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-decision="CONFIRM">
+            Confirm ${approved} item(s)
+          </button>
+
+          <button type="button" class="action"
+            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-decision="DECLINE">
+            Decline Offer
+          </button>
+        `;
+      }
+
+      if (status === "ACCEPTED" && isSeller) {
+        actions = `
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="IN_PROGRESS">
+            Start Order
+          </button>
+        `;
+      }
+
+      if (status === "IN_PROGRESS" && isSeller) {
+        actions = `
+          <button type="button" class="action"
+            data-market-order="${marketEscape(item.id)}"
+            data-market-order-status="COMPLETED">
+            Mark Completed
+          </button>
+        `;
+      }
+
+      if (
+        ["ACCEPTED", "IN_PROGRESS"].includes(status) &&
+        isBuyer
+      ) {
+        actions += `
+          <p>Your order has been approved. Contact the seller to arrange payment and delivery.</p>
+        `;
+      }
+
+      const displayedQuantity = approved ?? requested;
+      const total = Number(item.agreed_price || 0);
 
       return `
         <article class="market-card">
           <h4>${marketEscape(item.title)}</h4>
-          <p>Agreed amount: ${marketMoney(item.agreed_price)}</p>
+
           <p class="market-meta">
             Order: ${marketEscape(item.id)}
           </p>
+
           <p class="market-meta">
             Your role: ${isSeller ? "SELLER" : "BUYER"}
           </p>
+
+          <p>Quantity requested: ${requested}</p>
+
+          ${approved !== null ? `
+            <p>Seller-approved quantity: ${approved}</p>
+          ` : ""}
+
+          <p>Unit price: ${marketMoney(unitPrice)}</p>
+
+          <p><strong>
+            ${status === "REQUESTED"
+              ? "Requested total: "
+              : "Order total: "}
+            ${marketMoney(total)}
+          </strong></p>
+
           <p class="market-meta">
             Status: ${marketEscape(status)}
           </p>
+
           <p class="market-meta">
             Payment status:
             ${marketEscape(item.payment_status || "NOT_REQUESTED")}
           </p>
+
           ${actions}
         </article>
       `;
@@ -7816,32 +7908,57 @@ document.addEventListener("click", async function(event) {
   }
 
   const buyButton = event.target.closest("[data-market-buy]");
+const buyButton = event.target.closest("[data-market-buy]");
 
-  if (buyButton) {
-    if (!marketRequireMember()) return;
+if (buyButton) {
+  if (!marketRequireMember()) return;
 
-    if (!confirm("Send a purchase request to this seller?")) return;
+  const available = Number(buyButton.dataset.marketStock || 1);
+  const answer = prompt(
+    `How many items do you want to request? Available: ${available}`,
+    "1"
+  );
 
-    buyButton.disabled = true;
+  if (answer === null) return;
 
-    try {
-      const result = await apiRequest("/api/market/orders", {
-        method: "POST",
-        body: JSON.stringify({
-          listingId: buyButton.dataset.marketBuy
-        })
-      });
+  const quantity = Number(answer);
 
-      marketMessage(result.message || "Purchase request sent.");
-      await loadMarketOrders();
-
-    } catch (error) {
-      marketMessage(error.message, true);
-      buyButton.disabled = false;
-    }
-
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1 ||
+    quantity > available
+  ) {
+    marketMessage(
+      `Enter a whole quantity from 1 to ${available}.`,
+      true
+    );
     return;
   }
+
+  buyButton.disabled = true;
+
+  try {
+    const result = await apiRequest("/api/market/orders", {
+      method: "POST",
+      body: JSON.stringify({
+        listingId: buyButton.dataset.marketBuy,
+        quantity
+      })
+    });
+
+    marketMessage(
+      result.message || "Your quantity request was sent to the seller."
+    );
+
+    await loadMarketOrders();
+
+  } catch (error) {
+    marketMessage(error.message, true);
+    buyButton.disabled = false;
+  }
+
+  return;
+}
 
   const listingButton = event.target.closest("[data-market-status]");
 
@@ -7913,6 +8030,75 @@ if (offerDecisionButton) {
 
   return;
 }
+   const orderDecisionButton = event.target.closest(
+  "[data-market-order-decision]"
+);
+
+if (orderDecisionButton) {
+  if (!marketRequireMember()) return;
+
+  const orderId = orderDecisionButton.dataset.marketOrderDecision;
+  const decision = orderDecisionButton.dataset.marketDecision;
+
+  const card = orderDecisionButton.closest(".market-card");
+  const quantityInput = card
+    ? card.querySelector(
+        `[data-market-offer-quantity="${orderId}"]`
+      )
+    : null;
+
+  let quantity;
+
+  if (decision === "OFFER") {
+    quantity = Number(quantityInput?.value);
+
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      marketMessage("Enter a valid quantity to offer.", true);
+      return;
+    }
+  }
+
+  const confirmations = {
+    ACCEPT: "Approve the buyer's full requested quantity?",
+    OFFER: `Offer the buyer ${quantity} item(s) instead?`,
+    REJECT: "Reject this purchase request?",
+    CONFIRM: "Confirm the seller's smaller quantity offer?",
+    DECLINE: "Decline the seller's quantity offer?"
+  };
+
+  if (!confirm(confirmations[decision] || "Continue?")) return;
+
+  orderDecisionButton.disabled = true;
+
+  try {
+    const payload = { decision };
+
+    if (decision === "OFFER") {
+      payload.quantity = quantity;
+    }
+
+    const result = await apiRequest(
+      "/api/market/orders/" +
+      encodeURIComponent(orderId) +
+      "/decision",
+      {
+        method: "POST",
+        body: JSON.stringify(payload)
+      }
+    );
+
+    marketMessage(result.message || "Order decision saved.");
+
+    await loadMarketOrders();
+    await loadMarketListings();
+
+  } catch (error) {
+    marketMessage(error.message, true);
+    orderDecisionButton.disabled = false;
+  }
+
+  return;
+}
   const orderButton = event.target.closest("[data-market-order]");
 
   if (orderButton) {
@@ -7980,6 +8166,7 @@ document.addEventListener("submit", async function(event) {
         description: values.get("description").trim(),
         category: values.get("category").trim(),
         location: values.get("location").trim()
+      stockQuantity: Number(values.get("stockQuantity") || 1),
       };
 
       const price = values.get("price");
