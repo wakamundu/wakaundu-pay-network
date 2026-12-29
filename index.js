@@ -413,20 +413,25 @@ async function registerMember(db, data) {
   const cleanIdType = idType.toUpperCase().replace("_", " ");
 
   await db.batch([
-    db.prepare(`
-      INSERT INTO wp_customers (
+        db.prepare(`
+      INSERT INTO wp_auth_users (
         id,
-        full_name,
+        member_id,
         phone,
-        id_type,
-        id_number,
-        pin_hash,
+        role,
         pin_salt,
-        status,
+        pin_hash,
         created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+      VALUES (?, ?, ?, 'member', ?, ?, ?)
     `).bind(
+      authId,
+      memberId,
+      phone,
+      pinData.salt,
+      pinData.hash,
+      now
+    ),
       memberId,
       fullName,
       phone,
