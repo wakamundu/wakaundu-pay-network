@@ -7686,7 +7686,6 @@ async function loadMarketRequests() {
       "Could not load service requests: " + error.message;
   }
 }
-
 async function loadMarketOrders() {
   if (!marketRequireMember()) return;
 
@@ -7699,44 +7698,63 @@ async function loadMarketOrders() {
 
     if (!orders.length) {
       container.innerHTML =
-        '<div class="market-empty">You do not have any marketplace orders yet.</div>';
+        '<div class="market-empty">No marketplace orders found for your account.</div>';
       return;
     }
 
-    container.innerHTML = orders.map(item => {
+    const myId = String(currentCustomer.id);
+
+    const myOrders = orders.filter(item =>
+      String(item.buyer_id) === myId ||
+      String(item.seller_id) === myId
+    );
+
+    if (!myOrders.length) {
+      container.innerHTML =
+        '<div class="market-empty">No orders found for your account.</div>';
+      return;
+    }
+
+    container.innerHTML = myOrders.map(item => {
       const status = String(item.status || "").toUpperCase();
+      const isBuyer = String(item.buyer_id) === myId;
+      const isSeller = String(item.seller_id) === myId;
 
       let actions = "";
 
       if (status === "REQUESTED") {
-        actions = `
-          <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="ACCEPTED">Accept</button>
-          <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="REJECTED">Reject</button>
-          <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="CANCELLED">Cancel</button>
-        `;
-      } else if (status === "ACCEPTED") {
+        if (isSeller) {
+          actions = `
+            <button type="button" class="action"
+              data-market-order="${marketEscape(item.id)}"
+              data-market-order-status="ACCEPTED">Accept Order</button>
+
+            <button type="button" class="action"
+              data-market-order="${marketEscape(item.id)}"
+              data-market-order-status="REJECTED">Reject Order</button>
+          `;
+        }
+
+        if (isBuyer) {
+          actions += `
+            <button type="button" class="action"
+              data-market-order="${marketEscape(item.id)}"
+              data-market-order-status="CANCELLED">Cancel Request</button>
+          `;
+        }
+
+      } else if (status === "ACCEPTED" && isSeller) {
         actions = `
           <button type="button" class="action"
             data-market-order="${marketEscape(item.id)}"
             data-market-order-status="IN_PROGRESS">Start Work</button>
-          <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="CANCELLED">Cancel</button>
         `;
-      } else if (status === "IN_PROGRESS") {
+
+      } else if (status === "IN_PROGRESS" && isSeller) {
         actions = `
           <button type="button" class="action"
             data-market-order="${marketEscape(item.id)}"
             data-market-order-status="COMPLETED">Mark Completed</button>
-          <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
-            data-market-order-status="CANCELLED">Cancel</button>
         `;
       }
 
@@ -7744,10 +7762,18 @@ async function loadMarketOrders() {
         <article class="market-card">
           <h4>${marketEscape(item.title)}</h4>
           <p>Agreed amount: ${marketMoney(item.agreed_price)}</p>
-          <p class="market-meta">Order: ${marketEscape(item.id)}</p>
-          <p class="market-meta">Status: ${marketEscape(status)}</p>
           <p class="market-meta">
-            Payment status: ${marketEscape(item.payment_status || "NOT_REQUESTED")}
+            Order: ${marketEscape(item.id)}
+          </p>
+          <p class="market-meta">
+            Your role: ${isSeller ? "SELLER" : "BUYER"}
+          </p>
+          <p class="market-meta">
+            Status: ${marketEscape(status)}
+          </p>
+          <p class="market-meta">
+            Payment status:
+            ${marketEscape(item.payment_status || "NOT_REQUESTED")}
           </p>
           ${actions}
         </article>
@@ -7755,10 +7781,10 @@ async function loadMarketOrders() {
     }).join("");
 
   } catch (error) {
-    container.textContent = "Could not load orders: " + error.message;
+    container.textContent =
+      "Could not load orders: " + error.message;
   }
 }
-
 /* MARKETPLACE TAB NAVIGATION AND REFRESH */
 
 document.addEventListener("click", async function(event) {
