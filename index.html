@@ -8164,7 +8164,8 @@ document.addEventListener("submit", async function(event) {
         description: values.get("description").trim(),
         category: values.get("category").trim(),
         location: values.get("location").trim()
-      stockQuantity: Number(values.get("stockQuantity") || 1),
+              location: values.get("location").trim(),
+        stockQuantity: Number(values.get("stockQuantity") || 1),
       };
 
       const price = values.get("price");
