@@ -6733,8 +6733,8 @@ const session = await requireSession(db, request);
   }
 
   const socialReportMatch = path.match(
-    /^\\/api\\/social\\/posts\\/([^/]+)\\/report$/
-  );
+  /^\/api\/social\/posts\/([^/]+)\/report$/
+);
 
   if (socialReportMatch && method === "POST") {
     return socialReportPost(
