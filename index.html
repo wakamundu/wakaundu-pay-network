@@ -6558,7 +6558,7 @@ async function socialMarkAllRead() {
     });
     socialStatus("Notifications marked as read.");
     await socialLoadNotifications();
-  } catch (error) {
+  } catch (error) 
     socialStatus(error.message || "Could not update notifications.", true);
   }
 }
@@ -7522,11 +7522,11 @@ ${isProduct ? `
 ` : ""}
           ${
             isProduct && item.member_id !== currentCustomer.id
-              ?'<button type="button" class="action"
+              ? `<button type="button" class="action"
         data-market-buy="${marketEscape(item.id)}"
         data-market-stock="${Number(item.stock_quantity ?? 1)}">
   Request to Buy
-</button>'
+</button>`
               : ""
           }
         </article>
