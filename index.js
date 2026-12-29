@@ -6482,6 +6482,7 @@ async function marketListOrders(db, session, url) {
     orders: result.results || []
   };
 }
+
 /* SELLER APPROVAL, SMALLER QUANTITY OFFER AND BUYER CONFIRMATION */
 
 async function marketDecideOrder(db, session, orderId, data) {
@@ -6490,6 +6491,7 @@ async function marketDecideOrder(db, session, orderId, data) {
   if (!order) fail(404, "Order not found.");
 
   const decision = clean(data.decision, 30).toUpperCase();
+
   const isMember = session.role === "member";
   const isSeller = isMember && order.seller_id === session.member_id;
   const isBuyer = isMember && order.buyer_id === session.member_id;
@@ -6498,55 +6500,114 @@ async function marketDecideOrder(db, session, orderId, data) {
     fail(403, "You do not have permission to decide this order.");
   }
 
+  const isServiceOrder = Boolean(order.service_request_id);
+
   const listing = order.listing_id
     ? await marketListing(db, order.listing_id)
     : null;
 
-  if (!listing) fail(404, "The original listing could not be found.");
+  // Product orders require their original listing.
+  // Service orders intentionally have no product listing.
+  if (!isServiceOrder && !listing) {
+    fail(404, "The original product listing could not be found.");
+  }
 
   const requested = Number(order.requested_quantity || 1);
-  const unitPrice = Number(order.unit_price ?? listing.price);
-  const available = Number(listing.stock_quantity ?? 1);
 
   if (!Number.isSafeInteger(requested) || requested < 1) {
     fail(400, "This order has an invalid requested quantity.");
   }
 
+  const unitPrice = isServiceOrder
+    ? Number(order.agreed_price)
+    : Number(order.unit_price ?? listing.price);
+
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+    fail(400, "This order has an invalid agreed price.");
+  }
+
+  const available = listing
+    ? Number(listing.stock_quantity ?? 1)
+    : 0;
+
+  // SELLER DECISIONS
   if (isSeller) {
     if (order.status !== "REQUESTED") {
       fail(409, "This request has already been decided.");
     }
 
     if (decision === "REJECT") {
-      await db.prepare(`
+      const result = await db.prepare(`
         UPDATE wp_market_orders
-        SET status = 'REJECTED', updated_at = datetime('now')
+        SET status = 'REJECTED',
+            updated_at = datetime('now')
         WHERE id = ? AND status = 'REQUESTED'
       `).bind(orderId).run();
 
+      if (!result.meta || result.meta.changes !== 1) {
+        fail(409, "This order was already changed.");
+      }
+
       await audit(db, session, "MARKET_ORDER_REJECTED", {
-        order_id: orderId
+        order_id: orderId,
+        service_order: isServiceOrder
       });
 
       return {
         success: true,
-        message: "You rejected the purchase request.",
+        message: "You rejected this purchase or service request.",
         order: await marketOrder(db, orderId)
       };
     }
 
+    // A service provider accepts the agreed service offer.
+    // No product stock is reserved for a service.
+    if (decision === "ACCEPT" && isServiceOrder) {
+      const result = await db.prepare(`
+        UPDATE wp_market_orders
+        SET status = 'ACCEPTED',
+            updated_at = datetime('now')
+        WHERE id = ? AND status = 'REQUESTED'
+      `).bind(orderId).run();
+
+      if (!result.meta || result.meta.changes !== 1) {
+        fail(409, "This service order was already changed.");
+      }
+
+      await audit(db, session, "MARKET_SERVICE_ORDER_ACCEPTED", {
+        order_id: orderId,
+        service_request_id: order.service_request_id,
+        agreed_price: Number(order.agreed_price)
+      });
+
+      return {
+        success: true,
+        message: "You accepted the service order.",
+        order: await marketOrder(db, orderId)
+      };
+    }
+
+    // Smaller quantity offers apply only to product orders.
+    if (isServiceOrder && decision === "OFFER") {
+      fail(400, "Quantity offers are only available for product orders.");
+    }
+
     if (decision === "ACCEPT") {
       if (requested > available) {
-        fail(409, `Only ${available} item(s) remain. Offer that quantity instead.`);
+        fail(
+          409,
+          `Only ${available} item(s) remain. Offer that quantity instead.`
+        );
       }
 
       const total = Math.round(unitPrice * requested * 100) / 100;
 
-      // Conditional stock update prevents accepting more stock than exists.
       const stockResult = await db.prepare(`
         UPDATE wp_market_listings
         SET stock_quantity = stock_quantity - ?
-        WHERE id = ? AND stock_quantity >= ? AND status = 'ACTIVE'
+        WHERE id = ?
+          AND stock_quantity >= ?
+          AND status = 'ACTIVE'
       `).bind(requested, listing.id, requested).run();
 
       if (!stockResult.meta || stockResult.meta.changes !== 1) {
@@ -6563,7 +6624,6 @@ async function marketDecideOrder(db, session, orderId, data) {
       `).bind(requested, total, orderId).run();
 
       if (!orderResult.meta || orderResult.meta.changes !== 1) {
-        // Restore stock if the order could not be changed.
         await db.prepare(`
           UPDATE wp_market_listings
           SET stock_quantity = stock_quantity + ?
@@ -6595,7 +6655,10 @@ async function marketDecideOrder(db, session, orderId, data) {
         offered >= requested ||
         offered > available
       ) {
-        fail(400, "Offer a whole quantity smaller than the request and within available stock.");
+        fail(
+          400,
+          "Offer a whole quantity smaller than the request and within available stock."
+        );
       }
 
       const total = Math.round(unitPrice * offered * 100) / 100;
@@ -6630,8 +6693,12 @@ async function marketDecideOrder(db, session, orderId, data) {
     fail(400, "Choose ACCEPT, OFFER or REJECT.");
   }
 
-  // Buyer decisions
+  // BUYER DECISIONS
   if (isBuyer) {
+    if (isServiceOrder) {
+      fail(400, "Service orders do not use quantity-offer decisions.");
+    }
+
     if (order.status !== "OFFERED") {
       fail(409, "There is no smaller-quantity offer awaiting your decision.");
     }
@@ -6639,7 +6706,8 @@ async function marketDecideOrder(db, session, orderId, data) {
     if (decision === "DECLINE") {
       const result = await db.prepare(`
         UPDATE wp_market_orders
-        SET status = 'CANCELLED', updated_at = datetime('now')
+        SET status = 'CANCELLED',
+            updated_at = datetime('now')
         WHERE id = ? AND status = 'OFFERED'
       `).bind(orderId).run();
 
@@ -6672,7 +6740,9 @@ async function marketDecideOrder(db, session, orderId, data) {
       const stockResult = await db.prepare(`
         UPDATE wp_market_listings
         SET stock_quantity = stock_quantity - ?
-        WHERE id = ? AND stock_quantity >= ? AND status = 'ACTIVE'
+        WHERE id = ?
+          AND stock_quantity >= ?
+          AND status = 'ACTIVE'
       `).bind(offered, listing.id, offered).run();
 
       if (!stockResult.meta || stockResult.meta.changes !== 1) {
@@ -6681,7 +6751,8 @@ async function marketDecideOrder(db, session, orderId, data) {
 
       const result = await db.prepare(`
         UPDATE wp_market_orders
-        SET status = 'ACCEPTED', updated_at = datetime('now')
+        SET status = 'ACCEPTED',
+            updated_at = datetime('now')
         WHERE id = ? AND status = 'OFFERED'
       `).bind(orderId).run();
 
@@ -6713,7 +6784,7 @@ async function marketDecideOrder(db, session, orderId, data) {
 
   fail(403, "Order decision not permitted.");
 }
-/* UPDATE ORDER STATUS */
+
 /* UPDATE ORDER STATUS */
 
 async function marketUpdateOrder(db, session, orderId, data) {
