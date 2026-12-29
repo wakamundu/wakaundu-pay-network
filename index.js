@@ -6714,35 +6714,52 @@ async function marketDecideOrder(db, session, orderId, data) {
   fail(403, "Order decision not permitted.");
 }
 /* UPDATE ORDER STATUS */
+/* UPDATE ORDER STATUS */
 
 async function marketUpdateOrder(db, session, orderId, data) {
   const order = await marketOrder(db, orderId);
 
   if (!order) fail(404, "Order not found.");
 
+  // Read status before performing any status checks.
+  const status = clean(data.status, 30).toUpperCase();
+
   if (
-  order.status === "REQUESTED" &&
-  ["ACCEPTED", "REJECTED"].includes(status)
-) {
-  fail(400, "Use the seller decision action to approve or reject a purchase request.");
-}
-const status = clean(data.status, 30).toUpperCase();
-   
-if (order.status === "OFFERED" && status !== "CANCELLED") {
-  fail(400, "The buyer must confirm or decline the seller's quantity offer.");
-}
+    order.status === "REQUESTED" &&
+    ["ACCEPTED", "REJECTED"].includes(status)
+  ) {
+    fail(
+      400,
+      "Use the seller decision action to approve or reject a purchase request."
+    );
+  }
+
+  if (order.status === "OFFERED" && status !== "CANCELLED") {
+    fail(
+      400,
+      "The buyer must confirm or decline the seller's quantity offer."
+    );
+  }
 
   if (![
-    "ACCEPTED", "IN_PROGRESS", "COMPLETED",
-    "CANCELLED", "REJECTED"
+    "ACCEPTED",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "CANCELLED",
+    "REJECTED"
   ].includes(status)) {
     fail(400, "Invalid order status.");
   }
 
-  if (session.role === "member") {
-    const isBuyer = order.buyer_id === session.member_id;
-    const isSeller = order.seller_id === session.member_id;
+  const isBuyer =
+    session.role === "member" &&
+    order.buyer_id === session.member_id;
 
+  const isSeller =
+    session.role === "member" &&
+    order.seller_id === session.member_id;
+
+  if (session.role === "member") {
     if (!isBuyer && !isSeller) {
       fail(403, "You do not have access to this order.");
     }
@@ -6757,7 +6774,8 @@ if (order.status === "OFFERED" && status !== "CANCELLED") {
   }
 
   const allowed = {
-    REQUESTED: ["ACCEPTED", "REJECTED", "CANCELLED"],
+    REQUESTED: ["CANCELLED"],
+    OFFERED: ["CANCELLED"],
     ACCEPTED: ["IN_PROGRESS", "CANCELLED"],
     IN_PROGRESS: ["COMPLETED", "CANCELLED"],
     COMPLETED: [],
@@ -6769,21 +6787,57 @@ if (order.status === "OFFERED" && status !== "CANCELLED") {
     fail(400, "This order status change is not allowed.");
   }
 
-  await db.prepare(`
+  const result = await db.prepare(`
     UPDATE wp_market_orders
     SET status = ?, updated_at = datetime('now')
-    WHERE id = ?
-  `).bind(status, orderId).run();
+    WHERE id = ? AND status = ?
+  `).bind(status, orderId, order.status).run();
 
+  if (!result.meta || result.meta.changes !== 1) {
+    fail(409, "This order changed. Refresh and try again.");
+  }
+
+  // Restore reserved product stock exactly once when an accepted
+  // or in-progress product order is cancelled.
   if (
-    order.service_request_id &&
-    status === "COMPLETED"
+    status === "CANCELLED" &&
+    order.listing_id &&
+    ["ACCEPTED", "IN_PROGRESS"].includes(order.status)
   ) {
-    await db.prepare(`
-      UPDATE wp_service_requests
-      SET status = 'COMPLETED', updated_at = datetime('now')
-      WHERE id = ?
-    `).bind(order.service_request_id).run();
+    const quantity = Number(
+      order.approved_quantity ||
+      order.requested_quantity ||
+      1
+    );
+
+    if (Number.isSafeInteger(quantity) && quantity > 0) {
+      await db.prepare(`
+        UPDATE wp_market_listings
+        SET stock_quantity = stock_quantity + ?,
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(quantity, order.listing_id).run();
+    }
+  }
+
+  if (order.service_request_id) {
+    if (status === "COMPLETED") {
+      await db.prepare(`
+        UPDATE wp_service_requests
+        SET status = 'COMPLETED',
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(order.service_request_id).run();
+    }
+
+    if (status === "CANCELLED") {
+      await db.prepare(`
+        UPDATE wp_service_requests
+        SET status = 'CANCELLED',
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(order.service_request_id).run();
+    }
   }
 
   await audit(db, session, "MARKET_ORDER_STATUS_CHANGED", {
