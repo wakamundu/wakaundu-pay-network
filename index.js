@@ -6052,7 +6052,46 @@ async function marketListRequests(db, session, url) {
     requests: result.results || []
   };
 }
+/* LIST OFFERS FOR A SERVICE REQUEST */
 
+async function marketListOffers(db, session, requestId) {
+  const request = await marketRequest(db, requestId);
+
+  if (!request) fail(404, "Service request not found.");
+
+  let result;
+
+  if (session.role === "member") {
+    if (request.requester_id === session.member_id) {
+      // The customer who created the request can see all offers.
+      result = await db.prepare(`
+        SELECT * FROM wp_service_offers
+        WHERE request_id = ?
+        ORDER BY created_at DESC
+      `).bind(requestId).all();
+    } else {
+      // Other members can only see their own offer.
+      result = await db.prepare(`
+        SELECT * FROM wp_service_offers
+        WHERE request_id = ? AND provider_id = ?
+        ORDER BY created_at DESC
+      `).bind(requestId, session.member_id).all();
+    }
+  } else if (["ceo", "md"].includes(session.role)) {
+    result = await db.prepare(`
+      SELECT * FROM wp_service_offers
+      WHERE request_id = ?
+      ORDER BY created_at DESC
+    `).bind(requestId).all();
+  } else {
+    fail(403, "You are not allowed to view these offers.");
+  }
+
+  return {
+    success: true,
+    offers: result.results || []
+  };
+}
 /* SUBMIT SERVICE OFFER */
 
 async function marketCreateOffer(db, session, requestId, data) {
@@ -6758,7 +6797,6 @@ if (
       return socialRemoveReaction(db, session, postId);
     }
   }
-
 
   /* PRIVATE MEDIA UPLOAD AND RETRIEVAL */
 
