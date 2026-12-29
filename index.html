@@ -8158,13 +8158,12 @@ document.addEventListener("submit", async function(event) {
     if (form.id === "marketListingForm") {
       endpoint = "/api/market/listings";
 
-      payload = {
+            payload = {
         listingType: values.get("listingType"),
         title: values.get("title").trim(),
         description: values.get("description").trim(),
         category: values.get("category").trim(),
-        location: values.get("location").trim()
-              location: values.get("location").trim(),
+        location: values.get("location").trim(),
         stockQuantity: Number(values.get("stockQuantity") || 1),
       };
 
