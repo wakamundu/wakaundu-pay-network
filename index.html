@@ -7574,12 +7574,11 @@ async function loadMyMarketListings() {
     container.textContent = "Could not load your listings: " + error.message;
   }
 }
-
 async function loadMarketRequests() {
   if (!marketRequireMember()) return;
 
   const container = document.getElementById("marketRequests");
-  container.textContent = "Loading service requests...";
+  container.textContent = "Loading service requests and offers...";
 
   try {
     const data = await apiRequest("/api/market/requests");
@@ -7587,12 +7586,61 @@ async function loadMarketRequests() {
 
     if (!requests.length) {
       container.innerHTML =
-        '<div class="market-empty">No open service requests yet.</div>';
+        '<div class="market-empty">No service requests available.</div>';
       return;
     }
 
-    container.innerHTML = requests.map(item => {
+    const cards = await Promise.all(requests.map(async item => {
       const isMine = item.requester_id === currentCustomer.id;
+      let offersHtml = "";
+
+      try {
+        const offerData = await apiRequest(
+          "/api/market/requests/" +
+          encodeURIComponent(item.id) + "/offers"
+        );
+
+        const offers = offerData.offers || [];
+
+        if (isMine) {
+          offersHtml = offers.length
+            ? `<h4>Provider Offers (${offers.length})</h4>` +
+              offers.map(offer => `
+                <div class="market-card">
+                  <p>${marketEscape(offer.message)}</p>
+                  <p><strong>${marketMoney(offer.price)}</strong></p>
+                  <p>Estimated days:
+                    ${marketEscape(offer.estimated_days ?? "Not specified")}
+                  </p>
+                  <p>Status: ${marketEscape(offer.status)}</p>
+                  ${
+                    offer.status === "PENDING" &&
+                    item.status === "OPEN"
+                      ? `
+                        <button type="button" class="action"
+                          data-market-offer-decision="${marketEscape(offer.id)}"
+                          data-market-decision="ACCEPTED">
+                          Accept Offer
+                        </button>
+                        <button type="button" class="action"
+                          data-market-offer-decision="${marketEscape(offer.id)}"
+                          data-market-decision="REJECTED">
+                          Reject Offer
+                        </button>
+                      `
+                      : ""
+                  }
+                </div>
+              `).join("")
+            : "<p>No provider offers yet.</p>";
+        } else if (offers.length) {
+          offersHtml = `
+            <p>Your submitted offer: ${marketEscape(offers[0].status)}</p>
+          `;
+        }
+      } catch (error) {
+        offersHtml = "<p>Offers could not be loaded.</p>";
+      }
 
       return `
         <article class="market-card">
@@ -7603,7 +7651,9 @@ async function loadMarketRequests() {
             ${marketEscape(item.category)} ·
             ${marketEscape(item.location)}
           </p>
-          <p class="market-meta">Status: ${marketEscape(item.status)}</p>
+          <p class="market-meta">
+            Status: ${marketEscape(item.status)}
+          </p>
 
           ${
             !isMine && item.status === "OPEN"
@@ -7612,19 +7662,28 @@ async function loadMarketRequests() {
                    <textarea name="message" required maxlength="1500"
                      placeholder="Explain how you can complete this work"></textarea>
                    <label>Your price (KSh)</label>
-                   <input name="price" type="number" min="0" step="0.01" required>
+                   <input name="price" type="number" min="0"
+                     step="0.01" required>
                    <label>Estimated days (optional)</label>
-                   <input name="estimatedDays" type="number" min="1" max="3650">
-                   <button class="action" type="submit">Submit Offer</button>
+                   <input name="estimatedDays" type="number"
+                     min="1" max="3650">
+                   <button class="action" type="submit">
+                     Submit Offer
+                   </button>
                  </form>`
               : ""
           }
+
+          ${offersHtml}
         </article>
       `;
-    }).join("");
+    }));
+
+    container.innerHTML = cards.join("");
 
   } catch (error) {
-    container.textContent = "Could not load service requests: " + error.message;
+    container.textContent =
+      "Could not load service requests: " + error.message;
   }
 }
 
@@ -7790,7 +7849,44 @@ document.addEventListener("click", async function(event) {
 
     return;
   }
+const offerDecisionButton =
+  event.target.closest("[data-market-offer-decision]");
 
+if (offerDecisionButton) {
+  if (!marketRequireMember()) return;
+
+  const offerId =
+    offerDecisionButton.dataset.marketOfferDecision;
+
+  const decision =
+    offerDecisionButton.dataset.marketDecision;
+
+  if (!confirm("Are you sure you want to " +
+      decision.toLowerCase() + " this offer?")) return;
+
+  offerDecisionButton.disabled = true;
+
+  try {
+    const result = await apiRequest(
+      "/api/market/offers/" +
+      encodeURIComponent(offerId) + "/decision",
+      {
+        method: "POST",
+        body: JSON.stringify({ decision })
+      }
+    );
+
+    marketMessage(result.message || "Offer decision saved.");
+    await loadMarketRequests();
+    await loadMarketOrders();
+
+  } catch (error) {
+    marketMessage(error.message, true);
+    offerDecisionButton.disabled = false;
+  }
+
+  return;
+}
   const orderButton = event.target.closest("[data-market-order]");
 
   if (orderButton) {
