@@ -6558,7 +6558,7 @@ async function socialMarkAllRead() {
     });
     socialStatus("Notifications marked as read.");
     await socialLoadNotifications();
-  } catch (error) 
+    } catch (error) {
     socialStatus(error.message || "Could not update notifications.", true);
   }
 }
