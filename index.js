@@ -188,7 +188,38 @@ async function hashPin(pin) {
 
   return { salt, hash };
 }
+async function verifyPin(pin, salt, expectedHash) {
+  pin = String(pin ?? "");
 
+  if (!/^\d{4}$/.test(pin) || !salt || !expectedHash) {
+    return false;
+  }
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(pin),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: encoder.encode(String(salt)),
+      iterations: PBKDF2_ITERATIONS,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  const actual = Array.from(new Uint8Array(bits))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return equal(actual, expectedHash);
+}
 /* -------------------- EXTRA DATABASE TABLES -------------------- */
 
 async function ensureExtraTables(db) {
