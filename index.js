@@ -6644,14 +6644,20 @@ const session = await requireSession(db, request);
   }
 
   const marketOfferCreateMatch = path.match(
-    /^\/api\/market\/requests\/([^/]+)\/offers$/
-  );
+  /^\/api\/market\/requests\/([^/]+)\/offers$/
+);
 
-  if (marketOfferCreateMatch && method === "POST") {
-    return marketCreateOffer(
-      db, session, marketOfferCreateMatch[1], data
-    );
-  }
+if (marketOfferCreateMatch && method === "GET") {
+  return marketListOffers(
+    db, session, marketOfferCreateMatch[1]
+  );
+}
+
+if (marketOfferCreateMatch && method === "POST") {
+  return marketCreateOffer(
+    db, session, marketOfferCreateMatch[1], data
+  );
+}
 
   const marketOfferDecisionMatch = path.match(
     /^\/api\/market\/offers\/([^/]+)\/decision$/
