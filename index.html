@@ -8232,8 +8232,31 @@ if (orderDecisionButton) {
 
 document.addEventListener("submit", async function(event) {
   const form = event.target;
+if (form.id === "marketPaymentMethodForm") {
+  endpoint = "/api/market/payment-methods";
 
-  if (
+  payload = {
+    methodType: values.get("methodType"),
+    displayName: values.get("displayName").trim(),
+    accountName: values.get("accountName").trim(),
+    accountNumber: values.get("accountNumber").trim(),
+    instructions: values.get("instructions").trim()
+  };
+
+if (form.id === "marketPaymentMethodForm") {
+  endpoint = "/api/market/payment-methods";
+
+  payload = {
+    methodType: values.get("methodType"),
+    displayName: values.get("displayName").trim(),
+    accountName: values.get("accountName").trim(),
+    accountNumber: values.get("accountNumber").trim(),
+    instructions: values.get("instructions").trim()
+  };
+
+} else if (form.id === "marketListingForm") {
+if (
+    form.id !== "marketPaymentMethodForm" &&
     form.id !== "marketListingForm" &&
     form.id !== "marketRequestForm" &&
     !form.matches("[data-market-offer]")
@@ -8252,7 +8275,11 @@ document.addEventListener("submit", async function(event) {
     const values = new FormData(form);
     let endpoint = "";
     let payload = {};
+if (form.id === "marketPaymentMethodForm") {
+  form.reset();
+  await loadMyMarketPaymentMethods();
 
+} else if (form.id === "marketListingForm") {
     if (form.id === "marketListingForm") {
       endpoint = "/api/market/listings";
 
