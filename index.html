@@ -8229,33 +8229,13 @@ if (orderDecisionButton) {
 
 /* CREATE PRODUCT / WORKMANSHIP LISTING,
    SERVICE REQUEST AND PROVIDER OFFER */
+/* CREATE PRODUCT / WORKMANSHIP LISTING,
+   SERVICE REQUEST, PROVIDER OFFER AND PAYMENT METHOD */
 
 document.addEventListener("submit", async function(event) {
   const form = event.target;
-if (form.id === "marketPaymentMethodForm") {
-  endpoint = "/api/market/payment-methods";
 
-  payload = {
-    methodType: values.get("methodType"),
-    displayName: values.get("displayName").trim(),
-    accountName: values.get("accountName").trim(),
-    accountNumber: values.get("accountNumber").trim(),
-    instructions: values.get("instructions").trim()
-  };
-
-if (form.id === "marketPaymentMethodForm") {
-  endpoint = "/api/market/payment-methods";
-
-  payload = {
-    methodType: values.get("methodType"),
-    displayName: values.get("displayName").trim(),
-    accountName: values.get("accountName").trim(),
-    accountNumber: values.get("accountNumber").trim(),
-    instructions: values.get("instructions").trim()
-  };
-
-} else if (form.id === "marketListingForm") {
-if (
+  if (
     form.id !== "marketPaymentMethodForm" &&
     form.id !== "marketListingForm" &&
     form.id !== "marketRequestForm" &&
@@ -8275,21 +8255,28 @@ if (
     const values = new FormData(form);
     let endpoint = "";
     let payload = {};
-if (form.id === "marketPaymentMethodForm") {
-  form.reset();
-  await loadMyMarketPaymentMethods();
 
-} else if (form.id === "marketListingForm") {
-    if (form.id === "marketListingForm") {
+    if (form.id === "marketPaymentMethodForm") {
+      endpoint = "/api/market/payment-methods";
+
+      payload = {
+        methodType: values.get("methodType"),
+        displayName: values.get("displayName").trim(),
+        accountName: values.get("accountName").trim(),
+        accountNumber: values.get("accountNumber").trim(),
+        instructions: values.get("instructions").trim()
+      };
+
+    } else if (form.id === "marketListingForm") {
       endpoint = "/api/market/listings";
 
-            payload = {
+      payload = {
         listingType: values.get("listingType"),
         title: values.get("title").trim(),
         description: values.get("description").trim(),
         category: values.get("category").trim(),
         location: values.get("location").trim(),
-        stockQuantity: Number(values.get("stockQuantity") || 1),
+        stockQuantity: Number(values.get("stockQuantity") || 1)
       };
 
       const price = values.get("price");
@@ -8330,15 +8317,17 @@ if (form.id === "marketPaymentMethodForm") {
       body: JSON.stringify(payload)
     });
 
-    marketMessage(result.message || "Your information was saved successfully.");
+    marketMessage(
+      result.message || "Your information was saved successfully."
+    );
 
-    if (form.id === "marketListingForm") {
+    if (form.id === "marketPaymentMethodForm") {
+      form.reset();
+      await loadMyMarketPaymentMethods();
+
+    } else if (form.id === "marketListingForm") {
       form.reset();
       await loadMyMarketListings();
-
-    } else if (form.id === "marketRequestForm") {
-      form.reset();
-      await loadMarketRequests();
 
     } else {
       form.reset();
