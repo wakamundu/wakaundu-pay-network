@@ -7279,8 +7279,22 @@ async function marketUpdateOrder(db, session, orderId, data) {
     REJECTED: []
   };
 
+  
   if (!(allowed[order.status] || []).includes(status)) {
     fail(400, "This order status change is not allowed.");
+  }
+
+  // A paid order cannot be completed until the seller
+  // verifies receipt of payment. Free orders are exempt.
+  if (
+    status === "COMPLETED" &&
+    Number(order.agreed_price || 0) > 0 &&
+    order.payment_status !== "VERIFIED"
+  ) {
+    fail(
+      409,
+      "Payment must be verified by the seller before this order can be completed."
+    );
   }
 
   const result = await db.prepare(`
