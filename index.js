@@ -4576,11 +4576,8 @@ function socialMediaType(contentType) {
 }
 
 /* REGISTER AN ALREADY-UPLOADED CLOUDINARY ASSET */
-
-async function socialUploadMedia(request, env, session) {
+async function socialUploadMedia(env, session, data) {
   const memberId = await socialMemberId(session);
-  const data = await readBody(request);
-
   const contentType = clean(
     data.content_type || data.contentType,
     100
@@ -7843,9 +7840,8 @@ if (
   /* PRIVATE MEDIA UPLOAD AND RETRIEVAL */
 
   if (method === "POST" && path === "/api/social/media") {
-    return socialUploadMedia(request, env, session);
+    return socialUploadMedia(env, session, data);
   }
-
   const mediaMatch = path.match(
     /^\/api\/social\/media\/([^/]+)$/
   );
