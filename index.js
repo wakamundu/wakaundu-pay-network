@@ -2926,7 +2926,10 @@ async function healthCheck(db) {
 
 async function ensureSocialTables(db) {
   const statements = [
+async function ensureSocialTables(db) {
+  const statements = [
 
+    `CREATE TABLE IF NOT EXISTS wp_social_groups (
     `CREATE TABLE IF NOT EXISTS wp_social_groups (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
