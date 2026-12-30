@@ -9,7 +9,6 @@ const SESSION_DAYS = 7;
 const encoder = new TextEncoder();
 
 /* -------------------- ERROR HANDLING -------------------- */
-
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
