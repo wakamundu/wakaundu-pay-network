@@ -7324,17 +7324,7 @@ if (
       "Payment must be verified by the seller before this order can be completed."
     );
   }
-}
-    status === "COMPLETED" &&
-    Number(order.agreed_price || 0) > 0 &&
-    order.payment_status !== "VERIFIED"
-  ) {
-    fail(
-      409,
-      "Payment must be verified by the seller before this order can be completed."
-    );
-  }
-
+} 
   const result = await db.prepare(`
     UPDATE wp_market_orders
     SET status = ?, updated_at = datetime('now')
