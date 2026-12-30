@@ -7518,6 +7518,7 @@ function marketShowTab(tab) {
     loadMarketListings();
   } else if (tab === "sell") {
     loadMyMarketListings();
+    loadMyMarketPaymentMethods();
   } else if (tab === "request") {
     loadMarketRequests();
   } else if (tab === "orders") {
@@ -7625,6 +7626,61 @@ async function loadMyMarketListings() {
 
   } catch (error) {
     container.textContent = "Could not load your listings: " + error.message;
+  }
+}
+   async function loadMyMarketPaymentMethods() {
+  if (!marketRequireMember()) return;
+
+  const container = document.getElementById("marketPaymentMethods");
+  if (!container) return;
+
+  container.textContent = "Loading your payment methods...";
+
+  try {
+    const data = await apiRequest("/api/market/payment-methods");
+    const methods = data.paymentMethods || [];
+
+    if (!methods.length) {
+      container.innerHTML =
+        '<div class="market-empty">You have not added any payment methods yet.</div>';
+      return;
+    }
+
+    container.innerHTML = methods.map(method => {
+      const enabled = Number(method.enabled) === 1;
+
+      return `
+        <article class="market-card">
+          <h4>${marketEscape(method.display_name)}</h4>
+
+          <p>${marketEscape(method.method_type)}</p>
+
+          ${method.account_name ? `
+            <p>Account name: ${marketEscape(method.account_name)}</p>
+          ` : ""}
+
+          ${method.account_number ? `
+            <p>Account details: ${marketEscape(method.account_number)}</p>
+          ` : ""}
+
+          ${method.instructions ? `
+            <p>${marketEscape(method.instructions)}</p>
+          ` : ""}
+
+          <p>Status: ${enabled ? "Enabled" : "Disabled"}</p>
+
+          <button type="button" class="action"
+            data-market-payment-method="${marketEscape(method.id)}"
+            data-market-payment-enabled="${enabled ? "false" : "true"}">
+            ${enabled ? "Disable Method" : "Enable Method"}
+          </button>
+        </article>
+      `;
+    }).join("");
+
+  } catch (error) {
+    container.textContent =
+      "Could not load payment methods: " + error.message;
   }
 }
 async function loadMarketRequests() {
