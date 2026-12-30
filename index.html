@@ -1582,10 +1582,52 @@ main > .panel[style*="display: block"] {
       <button class="action" type="submit">Publish Listing</button>
     </form>
 
-    <h3>My Listings</h3>
-    <button type="button" class="action" id="marketRefreshMine">Refresh My Listings</button>
+    
     <div id="marketMyListings">
       <p>Your listings will appear here.</p>
+    </div>
+
+    <!-- SELLER PAYMENT METHODS -->
+    <h3>My Payment Methods</h3>
+    <p class="market-meta">
+      Add the payment details buyers should use after you approve an order.
+      Never enter your M-PESA PIN or OTP.
+    </p>
+
+    <form id="marketPaymentMethodForm">
+      <label>Payment method</label>
+      <select name="methodType" required>
+        <option value="MPESA_PERSONAL">M-PESA Personal Number</option>
+        <option value="MPESA_TILL">M-PESA Till</option>
+        <option value="MPESA_PAYBILL">M-PESA Paybill</option>
+        <option value="BANK_TRANSFER">Bank Transfer</option>
+        <option value="CASH_ON_DELIVERY">Cash on Delivery</option>
+        <option value="CASH_ON_COLLECTION">Cash on Collection</option>
+        <option value="OTHER">Other</option>
+      </select>
+
+      <label>Display name</label>
+      <input name="displayName" required maxlength="120"
+             placeholder="Example: My M-PESA Till">
+
+      <label>Account name (optional)</label>
+      <input name="accountName" maxlength="120">
+
+      <label>Account number / Till / Paybill</label>
+      <input name="accountNumber" maxlength="120"
+             placeholder="Not required for cash payments">
+
+      <label>Payment instructions (optional)</label>
+      <textarea name="instructions" maxlength="1000"
+                placeholder="Explain how the buyer should pay"></textarea>
+
+      <button class="action" type="submit">
+        Save Payment Method
+      </button>
+    </form>
+
+    <div id="marketPaymentMethods">
+      <p>Your saved payment methods will appear here.</p>
     </div>
   </div>
 
