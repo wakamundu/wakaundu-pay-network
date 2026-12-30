@@ -7284,9 +7284,49 @@ async function marketUpdateOrder(db, session, orderId, data) {
     fail(400, "This order status change is not allowed.");
   }
 
-  // A paid order cannot be completed until the seller
-  // verifies receipt of payment. Free orders are exempt.
-  if (
+  // Reconcile verified payment submissions with the order.
+// This also repairs older orders whose payment_status was
+// not synchronized when the seller verified payment.
+if (
+  status === "COMPLETED" &&
+  Number(order.agreed_price || 0) > 0
+) {
+  let paymentStatus = String(
+    order.payment_status || ""
+  ).toUpperCase();
+
+  if (paymentStatus !== "VERIFIED") {
+    const verifiedPayment = await db.prepare(`
+      SELECT id
+      FROM wp_market_payment_submissions
+      WHERE order_id = ?
+        AND seller_id = ?
+        AND status = 'VERIFIED'
+      LIMIT 1
+    `).bind(
+      orderId,
+      order.seller_id
+    ).first();
+
+    if (verifiedPayment) {
+      await db.prepare(`
+        UPDATE wp_market_orders
+        SET payment_status = 'VERIFIED',
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(orderId).run();
+
+      paymentStatus = "VERIFIED";
+    }
+  }
+
+  if (paymentStatus !== "VERIFIED") {
+    fail(
+      409,
+      "Payment must be verified by the seller before this order can be completed."
+    );
+  }
+}
     status === "COMPLETED" &&
     Number(order.agreed_price || 0) > 0 &&
     order.payment_status !== "VERIFIED"
