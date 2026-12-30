@@ -4224,8 +4224,7 @@ async function socialCreatePost(db, session, body) {
       (
         id, member_id, content, media_id,
         created_at, updated_at, status
-      )
-    VALUES (?, ?, ?, ?, datetime('now'), datetime('now'), 'PENDING')
+      )VALUES (?, ?, ?, ?, datetime('now'), datetime('now'), 'APPROVED')
   `).bind(postId, memberId, content, mediaId).run();
    
   return {
