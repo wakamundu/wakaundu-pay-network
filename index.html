@@ -8195,6 +8195,45 @@ if (orderDecisionButton) {
 
   return;
 }
+  const paymentMethodButton = event.target.closest(
+    "[data-market-payment-method]"
+  );
+
+  if (paymentMethodButton) {
+    if (!marketRequireMember()) return;
+
+    const methodId =
+      paymentMethodButton.dataset.marketPaymentMethod;
+
+    const enabled =
+      paymentMethodButton.dataset.marketPaymentEnabled === "true";
+
+    paymentMethodButton.disabled = true;
+
+    try {
+      const result = await apiRequest(
+        "/api/market/payment-methods/" +
+        encodeURIComponent(methodId) +
+        "/status",
+        {
+          method: "POST",
+          body: JSON.stringify({ enabled })
+        }
+      );
+
+      marketMessage(
+        result.message || "Payment method status updated."
+      );
+
+      await loadMyMarketPaymentMethods();
+
+    } catch (error) {
+      marketMessage(error.message, true);
+      paymentMethodButton.disabled = false;
+    }
+
+    return;
+  }
   const orderButton = event.target.closest("[data-market-order]");
 
   if (orderButton) {
@@ -8227,8 +8266,6 @@ if (orderDecisionButton) {
   }
 });
 
-/* CREATE PRODUCT / WORKMANSHIP LISTING,
-   SERVICE REQUEST AND PROVIDER OFFER */
 /* CREATE PRODUCT / WORKMANSHIP LISTING,
    SERVICE REQUEST, PROVIDER OFFER AND PAYMENT METHOD */
 
