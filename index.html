@@ -7817,51 +7817,51 @@ async function loadMarketOrders() {
       return;
     }
 
-    container.innerHTML = myOrders.map(item => {
+    const cards = await Promise.all(myOrders.map(async item => {
       const status = String(item.status || "").toUpperCase();
       const isBuyer = String(item.buyer_id) === myId;
       const isSeller = String(item.seller_id) === myId;
+      const orderId = String(item.id);
 
       const requested = Number(item.requested_quantity || 1);
-      const approved = item.approved_quantity === null ||
-        item.approved_quantity === undefined
-          ? null
-          : Number(item.approved_quantity);
+      const approved = item.approved_quantity == null
+        ? null
+        : Number(item.approved_quantity);
 
       const unitPrice = Number(
         item.unit_price ?? item.agreed_price ?? 0
       );
 
+      const total = Number(item.agreed_price || 0);
       let actions = "";
+      let paymentArea = "";
 
       if (status === "REQUESTED" && isSeller) {
         const offerMaximum = Math.max(1, requested - 1);
 
         actions = `
           <button type="button" class="action"
-            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-order-decision="${marketEscape(orderId)}"
             data-market-decision="ACCEPT">
             Approve ${requested} item(s)
           </button>
 
           <div class="market-quantity-offer">
             <label>Quantity you can supply</label>
-            <input type="number"
-              min="1"
-              max="${offerMaximum}"
-              step="1"
+            <input type="number" min="1"
+              max="${offerMaximum}" step="1"
               value="${offerMaximum}"
-              data-market-offer-quantity="${marketEscape(item.id)}">
+              data-market-offer-quantity="${marketEscape(orderId)}">
 
             <button type="button" class="action"
-              data-market-order-decision="${marketEscape(item.id)}"
+              data-market-order-decision="${marketEscape(orderId)}"
               data-market-decision="OFFER">
               Offer Available Quantity
             </button>
           </div>
 
           <button type="button" class="action"
-            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-order-decision="${marketEscape(orderId)}"
             data-market-decision="REJECT">
             Reject Request
           </button>
@@ -7871,7 +7871,7 @@ async function loadMarketOrders() {
       if (status === "REQUESTED" && isBuyer) {
         actions = `
           <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
+            data-market-order="${marketEscape(orderId)}"
             data-market-order-status="CANCELLED">
             Cancel Request
           </button>
@@ -7884,13 +7884,13 @@ async function loadMarketOrders() {
           <p>Confirm this revised quantity or decline it.</p>
 
           <button type="button" class="action"
-            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-order-decision="${marketEscape(orderId)}"
             data-market-decision="CONFIRM">
             Confirm ${approved} item(s)
           </button>
 
           <button type="button" class="action"
-            data-market-order-decision="${marketEscape(item.id)}"
+            data-market-order-decision="${marketEscape(orderId)}"
             data-market-decision="DECLINE">
             Decline Offer
           </button>
@@ -7900,7 +7900,7 @@ async function loadMarketOrders() {
       if (status === "ACCEPTED" && isSeller) {
         actions = `
           <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
+            data-market-order="${marketEscape(orderId)}"
             data-market-order-status="IN_PROGRESS">
             Start Order
           </button>
@@ -7910,7 +7910,7 @@ async function loadMarketOrders() {
       if (status === "IN_PROGRESS" && isSeller) {
         actions = `
           <button type="button" class="action"
-            data-market-order="${marketEscape(item.id)}"
+            data-market-order="${marketEscape(orderId)}"
             data-market-order-status="COMPLETED">
             Mark Completed
           </button>
@@ -7918,23 +7918,140 @@ async function loadMarketOrders() {
       }
 
       if (
-        ["ACCEPTED", "IN_PROGRESS"].includes(status) &&
-        isBuyer
+        ["ACCEPTED", "IN_PROGRESS"].includes(status)
       ) {
-        actions += `
-          <p>Your order has been approved. Contact the seller to arrange payment and delivery.</p>
-        `;
-      }
+        try {
+          const [paymentData, methodData] = await Promise.all([
+            apiRequest(
+              "/api/market/orders/" +
+              encodeURIComponent(orderId) +
+              "/payment"
+            ),
+            isBuyer
+              ? apiRequest(
+                  "/api/market/payment-methods?order_id=" +
+                  encodeURIComponent(orderId)
+                )
+              : Promise.resolve({ paymentMethods: [] })
+          ]);
 
-      const displayedQuantity = approved ?? requested;
-      const total = Number(item.agreed_price || 0);
+          const payments = paymentData.payments || [];
+          const methods = methodData.paymentMethods || [];
+
+          if (isBuyer) {
+            const existing = payments.some(payment =>
+              ["SUBMITTED", "VERIFIED"].includes(
+                String(payment.status || "").toUpperCase()
+              )
+            );
+
+            if (existing) {
+              paymentArea += `
+                <p><strong>Payment submitted.</strong></p>
+                <p>Payment status: ${marketEscape(
+                  item.payment_status || "SUBMITTED"
+                )}</p>
+                <p>Wait for the seller to verify receipt.</p>
+              `;
+            } else if (methods.length) {
+              paymentArea += `
+                <form data-market-payment-submit="${marketEscape(orderId)}">
+                  <p><strong>Pay the seller</strong></p>
+                  <p>Agreed amount: ${marketMoney(total)}</p>
+
+                  <label>Seller payment method</label>
+                  <select name="paymentMethodId" required>
+                    <option value="">Choose payment method</option>
+                    ${methods.map(method => `
+                      <option value="${marketEscape(method.id)}">
+                        ${marketEscape(method.display_name)}
+                        (${marketEscape(method.method_type)})
+                      </option>
+                    `).join("")}
+                  </select>
+
+                  <label>Amount</label>
+                  <input name="amount" type="number"
+                    min="0.01" step="0.01"
+                    value="${total}" required>
+
+                  <label>Transaction reference (if applicable)</label>
+                  <input name="transactionReference"
+                    type="text" maxlength="160"
+                    placeholder="Enter payment reference">
+
+                  <label>Proof URL (optional)</label>
+                  <input name="proofUrl" type="url"
+                    maxlength="1000"
+                    placeholder="Payment proof link">
+
+                  <button type="submit" class="action">
+                    Submit Payment Details
+                  </button>
+                </form>
+              `;
+            } else {
+              paymentArea += `
+                <p>The seller has not enabled a payment method for this order yet.</p>
+              `;
+            }
+          }
+
+          if (isSeller && payments.length) {
+            paymentArea += payments.map(payment => {
+              const paymentStatus =
+                String(payment.status || "").toUpperCase();
+
+              return `
+                <div class="market-payment-review">
+                  <p><strong>Buyer payment submission</strong></p>
+                  <p>Amount: ${marketMoney(payment.amount)}</p>
+                  <p>Method: ${marketEscape(payment.payment_type || "")}</p>
+                  <p>Reference: ${marketEscape(payment.transaction_reference || "Not provided")}</p>
+                  <p>Status: ${marketEscape(paymentStatus)}</p>
+
+                  ${payment.proof_url ? `
+                    <p><a href="${marketEscape(payment.proof_url)}"
+                      target="_blank" rel="noopener">
+                      View payment proof
+                    </a></p>
+                  ` : ""}
+
+                  ${paymentStatus === "SUBMITTED" ? `
+                    <button type="button" class="action"
+                      data-market-payment-decision="${marketEscape(orderId)}"
+                      data-market-payment-id="${marketEscape(payment.id)}"
+                      data-market-payment-choice="VERIFY">
+                      Verify Payment Received
+                    </button>
+
+                    <button type="button" class="action"
+                      data-market-payment-decision="${marketEscape(orderId)}"
+                      data-market-payment-id="${marketEscape(payment.id)}"
+                      data-market-payment-choice="REJECT">
+                      Reject Payment
+                    </button>
+                  ` : ""}
+                </div>
+              `;
+            }).join("");
+          }
+
+        } catch (paymentError) {
+          paymentArea += `
+            <p>Payment information could not load:
+              ${marketEscape(paymentError.message)}
+            </p>
+          `;
+        }
+      }
 
       return `
         <article class="market-card">
           <h4>${marketEscape(item.title)}</h4>
 
           <p class="market-meta">
-            Order: ${marketEscape(item.id)}
+            Order: ${marketEscape(orderId)}
           </p>
 
           <p class="market-meta">
@@ -7966,15 +8083,18 @@ async function loadMarketOrders() {
           </p>
 
           ${actions}
+          ${paymentArea}
         </article>
       `;
-    }).join("");
+    }));
+
+    container.innerHTML = cards.join("");
 
   } catch (error) {
     container.textContent =
       "Could not load orders: " + error.message;
   }
-}
+}   
 /* MARKETPLACE TAB NAVIGATION AND REFRESH */
 
 document.addEventListener("click", async function(event) {
@@ -8234,6 +8354,56 @@ if (orderDecisionButton) {
 
     return;
   }
+     const paymentDecisionButton = event.target.closest(
+    "[data-market-payment-decision]"
+  );
+
+  if (paymentDecisionButton) {
+    if (!marketRequireMember()) return;
+
+    const orderId =
+      paymentDecisionButton.dataset.marketPaymentDecision;
+
+    const paymentId =
+      paymentDecisionButton.dataset.marketPaymentId;
+
+    const decision =
+      paymentDecisionButton.dataset.marketPaymentChoice;
+
+    const confirmed = confirm(
+      decision === "VERIFY"
+        ? "Confirm that you have actually received this payment?"
+        : "Reject this payment submission?"
+    );
+
+    if (!confirmed) return;
+
+    paymentDecisionButton.disabled = true;
+
+    try {
+      const result = await apiRequest(
+        "/api/market/orders/" +
+        encodeURIComponent(orderId) +
+        "/payment/decision",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            paymentId,
+            decision
+          })
+        }
+      );
+
+      marketMessage(result.message || "Payment decision saved.");
+      await loadMarketOrders();
+
+    } catch (error) {
+      marketMessage(error.message, true);
+      paymentDecisionButton.disabled = false;
+    }
+
+    return;
+  }
   const orderButton = event.target.closest("[data-market-order]");
 
   if (orderButton) {
@@ -8271,16 +8441,33 @@ if (orderDecisionButton) {
 
 document.addEventListener("submit", async function(event) {
   const form = event.target;
+     if (form.matches("[data-market-payment-submit]")) {
+      const orderId = form.dataset.marketPaymentSubmit;
 
-  if (
+      endpoint =
+        "/api/market/orders/" +
+        encodeURIComponent(orderId) +
+        "/payment";
+
+      payload = {
+        paymentMethodId: values.get("paymentMethodId"),
+        amount: Number(values.get("amount")),
+        transactionReference:
+          values.get("transactionReference").trim(),
+        proofUrl: values.get("proofUrl").trim()
+      };
+
+    } else if (form.id === "marketPaymentMethodForm") {
+   if (
     form.id !== "marketPaymentMethodForm" &&
     form.id !== "marketListingForm" &&
     form.id !== "marketRequestForm" &&
-    !form.matches("[data-market-offer]")
+    !form.matches("[data-market-offer]") &&
+    !form.matches("[data-market-payment-submit]")
   ) {
     return;
   }
-
+    
   event.preventDefault();
 
   if (!marketRequireMember()) return;
@@ -8292,7 +8479,11 @@ document.addEventListener("submit", async function(event) {
     const values = new FormData(form);
     let endpoint = "";
     let payload = {};
+    if (form.matches("[data-market-payment-submit]")) {
+      form.reset();
+      await loadMarketOrders();
 
+    } else if (form.id === "marketPaymentMethodForm") {
     if (form.id === "marketPaymentMethodForm") {
       endpoint = "/api/market/payment-methods";
 
