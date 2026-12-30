@@ -5939,6 +5939,460 @@ async function ensureMarketCompatibilityColumns(db) {
       AND approved_quantity IS NULL
   `).run();
 }
+/* MARKETPLACE PAYMENT TABLE CHECK */
+
+async function ensureMarketPaymentTables(db) {
+  // These tables were already created in Wakaûndū Pay D1.
+  // Verify they exist without deleting or changing member data.
+
+  await db.prepare(`
+    SELECT 1
+    FROM wp_market_payment_methods
+    LIMIT 0
+  `).run();
+
+  await db.prepare(`
+    SELECT 1
+    FROM wp_market_payment_submissions
+    LIMIT 0
+  `).run();
+
+  return true;
+}
+/* END MARKETPLACE PAYMENT TABLE CHECK */
+
+/* MARKETPLACE PAYMENT METHODS AND PAYMENTS */
+
+const MARKET_PAYMENT_TYPES = [
+  "MPESA_PERSONAL",
+  "MPESA_TILL",
+  "MPESA_PAYBILL",
+  "BANK_TRANSFER",
+  "CASH_ON_DELIVERY",
+  "CASH_ON_COLLECTION",
+  "OTHER"
+];
+
+/* LIST PAYMENT METHODS */
+
+async function marketListPaymentMethods(db, session, url) {
+  const memberId = marketMember(session);
+  const orderId = clean(url.searchParams.get("order_id"), 100);
+
+  // A buyer can only see payment methods for their own accepted order.
+  if (orderId) {
+    const order = await marketOrder(db, orderId);
+
+    if (!order) fail(404, "Order not found.");
+
+    if (
+      order.buyer_id !== memberId &&
+      order.seller_id !== memberId
+    ) {
+      fail(403, "You cannot view this order's payment methods.");
+    }
+
+    if (!["ACCEPTED", "IN_PROGRESS"].includes(order.status)) {
+      fail(409, "Payment methods are available after order approval.");
+    }
+
+    const result = await db.prepare(`
+      SELECT id, member_id, method_type, display_name,
+             account_name, account_number, instructions
+      FROM wp_market_payment_methods
+      WHERE member_id = ? AND enabled = 1
+      ORDER BY created_at DESC
+    `).bind(order.seller_id).all();
+
+    return {
+      success: true,
+      paymentMethods: result.results || []
+    };
+  }
+
+  // Without an order ID, members see only their own methods.
+  const result = await db.prepare(`
+    SELECT *
+    FROM wp_market_payment_methods
+    WHERE member_id = ?
+    ORDER BY created_at DESC
+  `).bind(memberId).all();
+
+  return {
+    success: true,
+    paymentMethods: result.results || []
+  };
+}
+
+/* CREATE A SELLER PAYMENT METHOD */
+
+async function marketCreatePaymentMethod(db, session, data) {
+  const memberId = marketMember(session);
+
+  const methodType = clean(
+    data.methodType || data.method_type,
+    40
+  ).toUpperCase();
+
+  const displayName = clean(
+    data.displayName || data.display_name,
+    120
+  );
+
+  const accountName = clean(
+    data.accountName || data.account_name,
+    120
+  );
+
+  const accountNumber = clean(
+    data.accountNumber || data.account_number,
+    120
+  );
+
+  const instructions = clean(data.instructions, 1000);
+
+  if (!MARKET_PAYMENT_TYPES.includes(methodType)) {
+    fail(400, "Choose a supported payment method.");
+  }
+
+  if (!displayName) {
+    fail(400, "Enter a payment method display name.");
+  }
+
+  const isCash = [
+    "CASH_ON_DELIVERY",
+    "CASH_ON_COLLECTION"
+  ].includes(methodType);
+
+  if (!isCash && !accountNumber) {
+    fail(400, "Enter the payment account number or details.");
+  }
+
+  const id = marketId("MPM");
+
+  await db.prepare(`
+    INSERT INTO wp_market_payment_methods (
+      id, member_id, method_type, display_name,
+      account_name, account_number, instructions,
+      enabled, created_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))
+  `).bind(
+    id,
+    memberId,
+    methodType,
+    displayName,
+    accountName || null,
+    accountNumber || null,
+    instructions || null
+  ).run();
+
+  await audit(db, session, "MARKET_PAYMENT_METHOD_CREATED", {
+    payment_method_id: id,
+    method_type: methodType
+  });
+
+  return {
+    success: true,
+    message: "Payment method saved.",
+    paymentMethod: {
+      id,
+      method_type: methodType,
+      display_name: displayName,
+      enabled: 1
+    }
+  };
+}
+
+/* ENABLE OR DISABLE A SELLER PAYMENT METHOD */
+
+async function marketSetPaymentMethod(db, session, methodId, data) {
+  const memberId = marketMember(session);
+
+  const method = await db.prepare(`
+    SELECT id, member_id
+    FROM wp_market_payment_methods
+    WHERE id = ?
+    LIMIT 1
+  `).bind(methodId).first();
+
+  if (!method) fail(404, "Payment method not found.");
+
+  if (method.member_id !== memberId) {
+    fail(403, "You can only manage your own payment methods.");
+  }
+
+  if (
+    data.enabled !== true &&
+    data.enabled !== false &&
+    data.enabled !== 1 &&
+    data.enabled !== 0
+  ) {
+    fail(400, "Choose whether to enable or disable the method.");
+  }
+
+  const enabled = data.enabled === true || data.enabled === 1 ? 1 : 0;
+
+  await db.prepare(`
+    UPDATE wp_market_payment_methods
+    SET enabled = ?,
+        updated_at = datetime('now')
+    WHERE id = ? AND member_id = ?
+  `).bind(enabled, methodId, memberId).run();
+
+  await audit(db, session, "MARKET_PAYMENT_METHOD_STATUS_CHANGED", {
+    payment_method_id: methodId,
+    enabled
+  });
+
+  return {
+    success: true,
+    message: enabled
+      ? "Payment method enabled."
+      : "Payment method disabled."
+  };
+}
+
+/* VIEW PAYMENTS FOR AN ORDER */
+
+async function marketGetOrderPayments(db, session, orderId) {
+  const memberId = marketMember(session);
+  const order = await marketOrder(db, orderId);
+
+  if (!order) fail(404, "Order not found.");
+
+  if (
+    order.buyer_id !== memberId &&
+    order.seller_id !== memberId
+  ) {
+    fail(403, "You cannot view this order's payments.");
+  }
+
+  const result = await db.prepare(`
+    SELECT *
+    FROM wp_market_payment_submissions
+    WHERE order_id = ?
+    ORDER BY submitted_at DESC
+  `).bind(orderId).all();
+
+  return {
+    success: true,
+    payments: result.results || []
+  };
+}
+
+/* BUYER SUBMITS PAYMENT DETAILS */
+
+async function marketSubmitOrderPayment(db, session, orderId, data) {
+  const buyerId = marketMember(session);
+  const order = await marketOrder(db, orderId);
+
+  if (!order) fail(404, "Order not found.");
+
+  if (order.buyer_id !== buyerId) {
+    fail(403, "Only the buyer can submit this payment.");
+  }
+
+  if (!["ACCEPTED", "IN_PROGRESS"].includes(order.status)) {
+    fail(409, "The seller must approve the order before payment.");
+  }
+
+  if (
+    order.payment_status === "VERIFIED"
+  ) {
+    fail(409, "This order's payment is already verified.");
+  }
+
+  const methodId = clean(
+    data.paymentMethodId || data.payment_method_id,
+    100
+  );
+
+  if (!methodId) {
+    fail(400, "Choose the seller's payment method.");
+  }
+
+  const method = await db.prepare(`
+    SELECT *
+    FROM wp_market_payment_methods
+    WHERE id = ?
+      AND member_id = ?
+      AND enabled = 1
+    LIMIT 1
+  `).bind(methodId, order.seller_id).first();
+
+  if (!method) {
+    fail(404, "That seller payment method is unavailable.");
+  }
+
+  const amount = validAmount(data.amount);
+
+  const agreedAmount = validAmount(order.agreed_price);
+
+  if (amount !== agreedAmount) {
+    fail(400, "Payment amount must match the agreed order total.");
+  }
+
+  const transactionReference = clean(
+    data.transactionReference || data.transaction_reference,
+    160
+  );
+
+  const proofUrl = clean(
+    data.proofUrl || data.proof_url,
+    1000
+  );
+
+  const isCash = [
+    "CASH_ON_DELIVERY",
+    "CASH_ON_COLLECTION"
+  ].includes(method.method_type);
+
+  if (!isCash && !transactionReference && !proofUrl) {
+    fail(
+      400,
+      "Enter the payment transaction reference or proof URL."
+    );
+  }
+
+  const existing = await db.prepare(`
+    SELECT id
+    FROM wp_market_payment_submissions
+    WHERE order_id = ?
+      AND status IN ('SUBMITTED', 'VERIFIED')
+    LIMIT 1
+  `).bind(orderId).first();
+
+  if (existing) {
+    fail(409, "A payment submission already exists for this order.");
+  }
+
+  const paymentId = marketId("PAY");
+
+  await db.prepare(`
+    INSERT INTO wp_market_payment_submissions (
+      id, order_id, buyer_id, seller_id,
+      payment_method_id, amount, transaction_reference,
+      proof_url, payment_type, status,
+      seller_note, submitted_at, decided_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', NULL,
+            datetime('now'), NULL)
+  `).bind(
+    paymentId,
+    orderId,
+    buyerId,
+    order.seller_id,
+    methodId,
+    amount,
+    transactionReference || null,
+    proofUrl || null,
+    method.method_type
+  ).run();
+
+  await db.prepare(`
+    UPDATE wp_market_orders
+    SET payment_status = 'SUBMITTED',
+        updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(orderId).run();
+
+  await audit(db, session, "MARKET_ORDER_PAYMENT_SUBMITTED", {
+    order_id: orderId,
+    payment_id: paymentId,
+    amount
+  });
+
+  return {
+    success: true,
+    message: "Payment details submitted for seller verification.",
+    paymentId
+  };
+}
+
+/* SELLER VERIFIES OR REJECTS PAYMENT */
+
+async function marketDecideOrderPayment(db, session, orderId, data) {
+  const sellerId = marketMember(session);
+  const order = await marketOrder(db, orderId);
+
+  if (!order) fail(404, "Order not found.");
+
+  if (order.seller_id !== sellerId) {
+    fail(403, "Only the seller can review this payment.");
+  }
+
+  const paymentId = clean(
+    data.paymentId || data.payment_id,
+    100
+  );
+
+  const decision = clean(data.decision, 30).toUpperCase();
+
+  if (!paymentId) fail(400, "Payment ID is required.");
+
+  if (!["VERIFY", "REJECT"].includes(decision)) {
+    fail(400, "Choose VERIFY or REJECT.");
+  }
+
+  const payment = await db.prepare(`
+    SELECT *
+    FROM wp_market_payment_submissions
+    WHERE id = ? AND order_id = ? AND seller_id = ?
+    LIMIT 1
+  `).bind(paymentId, orderId, sellerId).first();
+
+  if (!payment) fail(404, "Payment submission not found.");
+
+  if (payment.status !== "SUBMITTED") {
+    fail(409, "This payment has already been reviewed.");
+  }
+
+  const newStatus = decision === "VERIFY"
+    ? "VERIFIED"
+    : "REJECTED";
+
+  const sellerNote = clean(data.sellerNote || data.seller_note, 500);
+
+  await db.prepare(`
+    UPDATE wp_market_payment_submissions
+    SET status = ?,
+        seller_note = ?,
+        decided_at = datetime('now')
+    WHERE id = ?
+      AND order_id = ?
+      AND seller_id = ?
+      AND status = 'SUBMITTED'
+  `).bind(
+    newStatus,
+    sellerNote || null,
+    paymentId,
+    orderId,
+    sellerId
+  ).run();
+
+  await db.prepare(`
+    UPDATE wp_market_orders
+    SET payment_status = ?,
+        updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(newStatus, orderId).run();
+
+  await audit(db, session, "MARKET_ORDER_PAYMENT_REVIEWED", {
+    order_id: orderId,
+    payment_id: paymentId,
+    decision
+  });
+
+  return {
+    success: true,
+    message: decision === "VERIFY"
+      ? "Payment marked as verified."
+      : "Payment rejected."
+  };
+}
+
+/* END MARKETPLACE PAYMENT METHODS AND PAYMENTS */
 /* CREATE LISTING */
 
 async function marketCreateListing(db, session, data) {
@@ -7163,6 +7617,70 @@ if (marketOrderDecisionMatch && method === "POST") {
     return marketAdminSummary(db, session);
   }
 
+  /* MARKETPLACE PAYMENT ROUTES */
+
+  if (
+    method === "GET" &&
+    path === "/api/market/payment-methods"
+  ) {
+    return marketListPaymentMethods(db, session, url);
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/market/payment-methods"
+  ) {
+    return marketCreatePaymentMethod(db, session, data);
+  }
+
+  const paymentMethodMatch = path.match(
+    /^\/api\/market\/payment-methods\/([^/]+)\/status$/
+  );
+
+  if (paymentMethodMatch && method === "POST") {
+    return marketSetPaymentMethod(
+      db,
+      session,
+      paymentMethodMatch[1],
+      data
+    );
+  }
+
+  const orderPaymentMatch = path.match(
+    /^\/api\/market\/orders\/([^/]+)\/payment$/
+  );
+
+  if (orderPaymentMatch && method === "GET") {
+    return marketGetOrderPayments(
+      db,
+      session,
+      orderPaymentMatch[1]
+    );
+  }
+
+  if (orderPaymentMatch && method === "POST") {
+    return marketSubmitOrderPayment(
+      db,
+      session,
+      orderPaymentMatch[1],
+      data
+    );
+  }
+
+  const orderPaymentDecisionMatch = path.match(
+    /^\/api\/market\/orders\/([^/]+)\/payment\/decision$/
+  );
+
+  if (orderPaymentDecisionMatch && method === "POST") {
+    return marketDecideOrderPayment(
+      db,
+      session,
+      orderPaymentDecisionMatch[1],
+      data
+    );
+  }
+
+  /* END MARKETPLACE PAYMENT ROUTES */
   /* END MARKETPLACE ROUTES */
 
    /* SOCIAL STAFF MANAGEMENT — CEO AND MD */
@@ -8057,11 +8575,10 @@ export default {
       const needsMarketplaceSetup =
         requestPath.startsWith("/api/market/") ||
         requestPath.startsWith("/api/admin/marketplace/");
-
       if (needsMarketplaceSetup) {
-  await ensureMarketCompatibilityColumns(env.DB);
-}
-
+        await ensureMarketCompatibilityColumns(env.DB);
+        await ensureMarketPaymentTables(env.DB);
+      }
       if (needsSocialSetup) {
 
         await ensureSocialTables(env.DB);
