@@ -8441,24 +8441,8 @@ if (orderDecisionButton) {
 
 document.addEventListener("submit", async function(event) {
   const form = event.target;
-     if (form.matches("[data-market-payment-submit]")) {
-      const orderId = form.dataset.marketPaymentSubmit;
 
-      endpoint =
-        "/api/market/orders/" +
-        encodeURIComponent(orderId) +
-        "/payment";
-
-      payload = {
-        paymentMethodId: values.get("paymentMethodId"),
-        amount: Number(values.get("amount")),
-        transactionReference:
-          values.get("transactionReference").trim(),
-        proofUrl: values.get("proofUrl").trim()
-      };
-
-    } else if (form.id === "marketPaymentMethodForm") {
-   if (
+  if (
     form.id !== "marketPaymentMethodForm" &&
     form.id !== "marketListingForm" &&
     form.id !== "marketRequestForm" &&
@@ -8467,7 +8451,7 @@ document.addEventListener("submit", async function(event) {
   ) {
     return;
   }
-    
+
   event.preventDefault();
 
   if (!marketRequireMember()) return;
@@ -8479,12 +8463,25 @@ document.addEventListener("submit", async function(event) {
     const values = new FormData(form);
     let endpoint = "";
     let payload = {};
+
     if (form.matches("[data-market-payment-submit]")) {
-      form.reset();
-      await loadMarketOrders();
+      const orderId = form.dataset.marketPaymentSubmit;
+
+      endpoint =
+        "/api/market/orders/" +
+        encodeURIComponent(orderId) +
+        "/payment";
+
+      payload = {
+        paymentMethodId: values.get("paymentMethodId"),
+        amount: Number(values.get("amount")),
+        transactionReference:
+          String(values.get("transactionReference") || "").trim(),
+        proofUrl:
+          String(values.get("proofUrl") || "").trim()
+      };
 
     } else if (form.id === "marketPaymentMethodForm") {
-    if (form.id === "marketPaymentMethodForm") {
       endpoint = "/api/market/payment-methods";
 
       payload = {
@@ -8549,7 +8546,11 @@ document.addEventListener("submit", async function(event) {
       result.message || "Your information was saved successfully."
     );
 
-    if (form.id === "marketPaymentMethodForm") {
+    if (form.matches("[data-market-payment-submit]")) {
+      form.reset();
+      await loadMarketOrders();
+
+    } else if (form.id === "marketPaymentMethodForm") {
       form.reset();
       await loadMyMarketPaymentMethods();
 
@@ -8570,7 +8571,7 @@ document.addEventListener("submit", async function(event) {
   }
 });
 
-/* END WAKAÛNDŪ MARKETPLACE */
+/*END WAKAÛNDŪ MARKETPLACE */
 
    // Restore the authenticated member session once.
 restoreLoginSession();
