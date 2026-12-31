@@ -7925,7 +7925,23 @@ if (
 ) {
   return socialCreateStory(db, session, data);
 }
+  /* MEMBER PROFILE ROUTES */
 
+  if (
+    method === "GET" &&
+    path === "/api/social/profile"
+  ) {
+    return socialGetOwnProfile(db, session);
+  }
+
+  if (
+    method === "POST" &&
+    path === "/api/social/profile"
+  ) {
+    return socialUpdateOwnProfile(db, session, data);
+  }
+
+  /* END MEMBER PROFILE ROUTES */
   /* SOCIAL FEED */
 
   if (method === "GET" && path === "/api/social/feed") {
