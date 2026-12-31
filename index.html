@@ -6708,7 +6708,11 @@ async function socialOpenMemberProfile(memberId) {
     );
 
     const posts = postsData.posts || [];
-
+    const connections = await apiRequest(
+      "/api/social/profile/" +
+      encodeURIComponent(memberId) +
+      "/connections"
+    );
     view.innerHTML = `
       <button type="button" class="action"
         data-social-profile-back>
@@ -6766,9 +6770,38 @@ async function socialOpenMemberProfile(memberId) {
             ${socialEscape(name)}
           </h2>
 
-          <p style="color:#b18a2d;font-size:12px;font-weight:700">
+                    <p style="color:#b18a2d;font-size:12px;font-weight:700">
             WAKAÛNDŪ MEMBER
           </p>
+
+          <div style="
+            display:flex;
+            justify-content:center;
+            gap:22px;
+            flex-wrap:wrap;
+            margin:14px 0;
+            color:#071b2e;
+          ">
+            <span>
+              <strong>${Number(connections.followers_count || 0)}</strong>
+              Followers
+            </span>
+            <span>
+              <strong>${Number(connections.following_count || 0)}</strong>
+              Following
+            </span>
+          </div>
+
+          ${
+            connections.is_self
+              ? ""
+              : `<button type="button"
+                  class="action"
+                  data-social-follow="${socialEscape(memberId)}"
+                  data-following="${connections.relationship === "ACTIVE" ? "yes" : "no"}">
+                  ${connections.relationship === "ACTIVE" ? "Following · Unfollow" : "＋ Follow"}
+                </button>`
+          }
 
           <div style="border-top:1px solid #e5e7eb;
             padding-top:12px;text-align:left">
@@ -6843,6 +6876,40 @@ document.getElementById("socialMemberProfileView")?.addEventListener(
     if (event.target.closest("[data-social-profile-back]")) {
       document.getElementById("socialMemberProfileView").style.display = "none";
       document.getElementById("socialFeedList").style.display = "block";
+    }
+  }
+);
+   document.getElementById("socialMemberProfileView")?.addEventListener(
+  "click",
+  async event => {
+    const button = event.target.closest("[data-social-follow]");
+    if (!button) return;
+
+    const memberId = button.dataset.socialFollow;
+    const isFollowing = button.dataset.following === "yes";
+
+    button.disabled = true;
+    button.textContent = "Please wait...";
+
+    try {
+      await apiRequest(
+        "/api/social/profile/" +
+        encodeURIComponent(memberId) +
+        "/follow",
+        {
+          method: isFollowing ? "DELETE" : "POST"
+        }
+      );
+
+      await socialOpenMemberProfile(memberId);
+
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = isFollowing
+        ? "Following · Unfollow"
+        : "＋ Follow";
+
+      alert(error.message || "Could not update follow status.");
     }
   }
 );
