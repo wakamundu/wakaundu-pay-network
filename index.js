@@ -3406,6 +3406,65 @@ async function socialGetMemberProfile(db, session, profileId) {
     profile
   };
 }
+
+async function socialListMemberPosts(db, session, profileId) {
+  const viewerId = await socialMemberId(session);
+  const targetId = String(profileId || "").trim();
+
+  if (!targetId) {
+    throw new Error("Member profile not found.");
+  }
+
+  const profile = await db.prepare(`
+    SELECT member_id, privacy
+    FROM wp_social_profiles
+    WHERE member_id = ?
+    LIMIT 1
+  `).bind(targetId).first();
+
+  if (!profile) {
+    throw new Error("Member profile not found.");
+  }
+
+  const privacy = String(profile.privacy || "PUBLIC").toUpperCase();
+
+  if (privacy === "PRIVATE" && viewerId !== targetId) {
+    throw new Error("This member's profile is private.");
+  }
+
+  const result = await db.prepare(`
+    SELECT
+      p.id,
+      p.member_id,
+      m.full_name,
+      p.content,
+      p.media_id,
+      p.created_at,
+      (
+        SELECT COUNT(*)
+        FROM wp_social_comments c
+        WHERE c.post_id = p.id
+      ) AS comment_count,
+      (
+        SELECT COUNT(*)
+        FROM wp_social_reactions r
+        WHERE r.post_id = p.id
+      ) AS reaction_count
+    FROM wp_social_posts p
+    INNER JOIN wp_members m
+      ON m.id = p.member_id
+    WHERE p.member_id = ?
+      AND p.status = 'APPROVED'
+    ORDER BY p.created_at DESC
+    LIMIT 50
+  `).bind(targetId).all();
+
+  return {
+    success: true,
+    posts: result.results || []
+  };
+}
+
 async function socialUpdateOwnProfile(db, session, body) {
   const memberId = await socialMemberId(session);
 
@@ -7983,6 +8042,19 @@ if (
       decodeURIComponent(memberProfileMatch[1])
     );
   }
+   
+  const memberPostsMatch = path.match(
+    /^\/api\/social\/profile\/([^/]+)\/posts$/
+  );
+
+  if (memberPostsMatch && method === "GET") {
+    return socialListMemberPosts(
+      db,
+      session,
+      decodeURIComponent(memberPostsMatch[1])
+    );
+  }
+
   if (
     method === "GET" &&
     path === "/api/social/profile"
