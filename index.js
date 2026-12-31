@@ -2926,9 +2926,31 @@ async function healthCheck(db) {
 
 async function ensureSocialTables(db) {
   const statements = [
-async function ensureSocialTables(db) {
-  const statements = [
 
+    `CREATE TABLE IF NOT EXISTS wp_social_profiles (
+      member_id TEXT PRIMARY KEY,
+      bio TEXT DEFAULT '',
+      location TEXT DEFAULT '',
+      website TEXT DEFAULT '',
+      profile_photo_url TEXT,
+      cover_photo_url TEXT,
+      privacy TEXT NOT NULL DEFAULT 'PUBLIC',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS wp_social_profiles (
+      member_id TEXT PRIMARY KEY,
+      bio TEXT DEFAULT '',
+      location TEXT DEFAULT '',
+      website TEXT DEFAULT '',
+      profile_photo_url TEXT,
+      cover_photo_url TEXT,
+      privacy TEXT NOT NULL DEFAULT 'PUBLIC',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+ 
     `CREATE TABLE IF NOT EXISTS wp_social_groups (
     `CREATE TABLE IF NOT EXISTS wp_social_groups (
       id TEXT PRIMARY KEY,
