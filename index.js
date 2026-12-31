@@ -232,7 +232,21 @@ async function ensureExtraTables(db) {
       details TEXT,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS wp_social_follows (
+      id TEXT PRIMARY KEY,
+      follower_id TEXT NOT NULL,
+      following_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TEXT NOT NULL,
+      UNIQUE(follower_id, following_id)
+    )`,
 
+    `CREATE INDEX IF NOT EXISTS idx_social_follows_follower
+      ON wp_social_follows(follower_id, status)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_follows_following
+      ON wp_social_follows(following_id, status)`,
+     
     `CREATE TABLE IF NOT EXISTS wp_pin_recovery_requests (
       id TEXT PRIMARY KEY,
       member_id TEXT NOT NULL,
@@ -2938,7 +2952,21 @@ async function ensureSocialTables(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
- 
+     `CREATE TABLE IF NOT EXISTS wp_social_follows (
+      id TEXT PRIMARY KEY,
+      follower_id TEXT NOT NULL,
+      following_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TEXT NOT NULL,
+      UNIQUE(follower_id, following_id)
+    )`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_follows_follower
+      ON wp_social_follows(follower_id, status)`,
+
+    `CREATE INDEX IF NOT EXISTS idx_social_follows_following
+      ON wp_social_follows(following_id, status)`,
+     
     `CREATE TABLE IF NOT EXISTS wp_social_groups (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -3464,7 +3492,144 @@ async function socialListMemberPosts(db, session, profileId) {
     posts: result.results || []
   };
 }
+async function socialGetMemberConnections(db, session, profileId) {
+  const viewerId = await socialMemberId(session);
+  const targetId = String(profileId || "").trim();
 
+  if (!targetId) {
+    throw new Error("Member profile not found.");
+  }
+
+  const profile = await db.prepare(`
+    SELECT
+      m.id AS member_id,
+      p.privacy
+    FROM wp_members m
+    INNER JOIN wp_social_profiles p
+      ON p.member_id = m.id
+    WHERE m.id = ?
+    LIMIT 1
+  `).bind(targetId).first();
+
+  if (!profile) {
+    throw new Error("Member profile not found.");
+  }
+
+  const isSelf = viewerId === targetId;
+  const privacy = String(profile.privacy || "PUBLIC").toUpperCase();
+
+  if (privacy === "PRIVATE" && !isSelf) {
+    throw new Error("This member's profile is private.");
+  }
+
+  const followers = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM wp_social_follows
+    WHERE following_id = ?
+      AND status = 'ACTIVE'
+  `).bind(targetId).first();
+
+  const following = await db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM wp_social_follows
+    WHERE follower_id = ?
+      AND status = 'ACTIVE'
+  `).bind(targetId).first();
+
+  const relationship = await db.prepare(`
+    SELECT status
+    FROM wp_social_follows
+    WHERE follower_id = ?
+      AND following_id = ?
+    LIMIT 1
+  `).bind(viewerId, targetId).first();
+
+  return {
+    success: true,
+    is_self: isSelf,
+    followers_count: Number(followers?.total || 0),
+    following_count: Number(following?.total || 0),
+    relationship: relationship?.status || "NONE"
+  };
+}
+
+async function socialFollowMember(db, session, profileId) {
+  const viewerId = await socialMemberId(session);
+  const targetId = String(profileId || "").trim();
+
+  if (!targetId) {
+    throw new Error("Member profile not found.");
+  }
+
+  if (viewerId === targetId) {
+    throw new Error("You cannot follow your own profile.");
+  }
+
+  const target = await db.prepare(`
+    SELECT
+      m.id,
+      m.status,
+      p.privacy
+    FROM wp_members m
+    LEFT JOIN wp_social_profiles p
+      ON p.member_id = m.id
+    WHERE m.id = ?
+    LIMIT 1
+  `).bind(targetId).first();
+
+  if (!target || String(target.status || "").toUpperCase() !== "ACTIVE") {
+    throw new Error("Active member profile not found.");
+  }
+
+  if (String(target.privacy || "PUBLIC").toUpperCase() !== "PUBLIC") {
+    throw new Error("This member's profile is private.");
+  }
+
+  await db.prepare(`
+    INSERT OR IGNORE INTO wp_social_follows (
+      id,
+      follower_id,
+      following_id,
+      status,
+      created_at
+    )
+    VALUES (?, ?, ?, 'ACTIVE', ?)
+  `).bind(
+    socialId(),
+    viewerId,
+    targetId,
+    new Date().toISOString()
+  ).run();
+
+  return {
+    success: true,
+    message: "You are now following this member."
+  };
+}
+
+async function socialUnfollowMember(db, session, profileId) {
+  const viewerId = await socialMemberId(session);
+  const targetId = String(profileId || "").trim();
+
+  if (!targetId) {
+    throw new Error("Member profile not found.");
+  }
+
+  if (viewerId === targetId) {
+    throw new Error("You cannot unfollow your own profile.");
+  }
+
+  await db.prepare(`
+    DELETE FROM wp_social_follows
+    WHERE follower_id = ?
+      AND following_id = ?
+  `).bind(viewerId, targetId).run();
+
+  return {
+    success: true,
+    message: "Member unfollowed."
+  };
+}
 async function socialUpdateOwnProfile(db, session, body) {
   const memberId = await socialMemberId(session);
 
@@ -8054,7 +8219,37 @@ if (
       decodeURIComponent(memberPostsMatch[1])
     );
   }
+  const memberConnectionsMatch = path.match(
+    /^\/api\/social\/profile\/([^/]+)\/connections$/
+  );
 
+  if (memberConnectionsMatch && method === "GET") {
+    return socialGetMemberConnections(
+      db,
+      session,
+      decodeURIComponent(memberConnectionsMatch[1])
+    );
+  }
+
+  const memberFollowMatch = path.match(
+    /^\/api\/social\/profile\/([^/]+)\/follow$/
+  );
+
+  if (memberFollowMatch && method === "POST") {
+    return socialFollowMember(
+      db,
+      session,
+      decodeURIComponent(memberFollowMatch[1])
+    );
+  }
+
+  if (memberFollowMatch && method === "DELETE") {
+    return socialUnfollowMember(
+      db,
+      session,
+      decodeURIComponent(memberFollowMatch[1])
+    );
+  }
   if (
     method === "GET" &&
     path === "/api/social/profile"
