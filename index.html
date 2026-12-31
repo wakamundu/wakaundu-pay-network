@@ -2289,8 +2289,17 @@ main > .panel[style*="display: block"] {
 <p id="socialProfileLocationDisplay" style="margin:4px 0;color:#64748b;font-size:13px"></p>
 
 <p id="socialProfileWebsiteDisplay" style="margin:4px 0;font-size:13px"></p>
+    <button
+      type="button"
+      class="action"
+      id="socialEditProfileBtn"
+      onclick="socialToggleProfileEditor()"
+      style="margin:12px 0"
+    >
+      ✏️ Edit Profile
+    </button>
 
-    <form id="socialProfileForm">
+    <form id="socialProfileForm" style="display:none">
 
       <label for="socialProfileFile">Choose Profile Photo</label>
 <input
@@ -6343,6 +6352,22 @@ if (tab === "profile") {
     liveLoadShows();
   }
 }
+   function socialToggleProfileEditor(forceClose = false) {
+  const form = document.getElementById("socialProfileForm");
+  const button = document.getElementById("socialEditProfileBtn");
+
+  if (!form || !button) return;
+
+  const isOpen = form.style.display !== "none";
+
+  if (forceClose || isOpen) {
+    form.style.display = "none";
+    button.textContent = "✏️ Edit Profile";
+  } else {
+    form.style.display = "block";
+    button.textContent = "✖ Cancel Editing";
+  }
+}
    async function socialUploadProfilePhoto(
   fileInputId,
   urlInputId,
@@ -6481,7 +6506,10 @@ document.getElementById("socialProfileForm")?.addEventListener(
         })
       });
 
-      status.textContent = result.message || "Profile saved.";
+            status.textContent = result.message || "Profile saved.";
+
+      await socialLoadProfile();
+      socialToggleProfileEditor(true);
 
     } catch (error) {
       status.textContent = error.message || "Profile save failed.";
