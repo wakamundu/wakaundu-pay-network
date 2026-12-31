@@ -751,7 +751,111 @@ main {
   background: #c69a36;
   color: #071b2e;
 }
+/* THREE MAIN WAKAÛNDŪ DASHBOARD ENTRY POINTS */
+#memberDashboardContent .wp-entry-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
 
+#memberDashboardContent .wp-entry-card {
+  overflow: hidden;
+  border: 1px solid #c69a36;
+  border-radius: 13px;
+  background: linear-gradient(135deg,#123f69,#071b2e);
+  box-shadow: 0 3px 10px rgba(0,0,0,.16);
+}
+
+#memberDashboardContent .wp-entry-card summary {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr) 22px;
+  align-items: center;
+  column-gap: 10px;
+  padding: 13px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+#memberDashboardContent .wp-entry-card summary::-webkit-details-marker {
+  display: none;
+}
+
+#memberDashboardContent .wp-entry-icon {
+  grid-row: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(198,154,54,.16);
+  font-size: 23px;
+}
+
+#memberDashboardContent .wp-entry-name {
+  color: #f3c64e;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .4px;
+}
+
+#memberDashboardContent .wp-entry-card summary small {
+  grid-column: 2;
+  color: #e3eaf0;
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+#memberDashboardContent .wp-entry-arrow {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  color: #f3c64e;
+  font-size: 21px;
+  text-align: center;
+}
+
+#memberDashboardContent .wp-entry-card[open] .wp-entry-arrow {
+  transform: rotate(45deg);
+}
+
+#memberDashboardContent .wp-entry-services {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 7px;
+  padding: 10px;
+  border-top: 1px solid rgba(198,154,54,.45);
+  background: #f5f7fa;
+}
+
+#memberDashboardContent .wp-entry-services button {
+  min-width: 0;
+  min-height: 58px;
+  margin: 0;
+  padding: 7px 3px;
+  border: 1px solid #c69a36;
+  border-radius: 9px;
+  background: #fff;
+  color: #102c49;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#memberDashboardContent .wp-entry-services button span {
+  display: block;
+  margin-top: 4px;
+}
+
+#memberDashboardContent .wp-entry-services button:active {
+  background: #f3c64e;
+}
+
+@media(max-width:380px) {
+  #memberDashboardContent .wp-entry-services {
+    gap: 5px;
+    padding: 7px;
+  }
+}
 #memberDashboardContent #message {
   margin: 8px 0 0;
   font-size: 12px;
@@ -1191,36 +1295,63 @@ main > .panel[style*="display: block"] {
     </div>
   </div>
 
-  <div class="wp-service-grid">
+<div class="wp-entry-grid">
 
-    <button type="button" data-open="send">💸<span>SEND MONEY</span></button>
-    <button type="button" data-open="receive">📥<span>RECEIVE MONEY</span></button>
-    <button type="button" data-open="deposits">💰<span>DEPOSIT</span></button>
+  <details class="wp-entry-card">
+    <summary>
+      <span class="wp-entry-icon">💰</span>
+      <span class="wp-entry-name">MANAGE MONEY</span>
+      <small>Financial services, savings and security</small>
+      <span class="wp-entry-arrow">＋</span>
+    </summary>
 
-    <button type="button" data-open="withdraw">🏧<span>WITHDRAW</span></button>
-    <button type="button" data-open="airtime">📱<span>BUY AIRTIME</span></button>
-    <button type="button" data-open="history">📋<span>TRANSACTIONS</span></button>
+    <div class="wp-entry-services">
+      <button type="button" data-open="send">💸<span>SEND MONEY</span></button>
+      <button type="button" data-open="receive">📥<span>RECEIVE MONEY</span></button>
+      <button type="button" data-open="deposits">💰<span>DEPOSIT</span></button>
+      <button type="button" data-open="withdraw">🏧<span>WITHDRAW</span></button>
+      <button type="button" data-open="airtime">📱<span>BUY AIRTIME</span></button>
+      <button type="button" data-open="history">📋<span>TRANSACTIONS</span></button>
+      <button type="button" data-open="bills">🧾<span>PAY BILL</span></button>
+      <button type="button" data-open="global-transfer">🌍<span>GLOBAL TRANSFER</span></button>
+      <button type="button" data-open="chama">👥<span>CHAMA GROUPS</span></button>
+      <button type="button" data-open="personal">🏦<span>PERSONAL SAVINGS</span></button>
+      <button type="button" data-open="account-balances">💳<span>MY ACCOUNTS</span></button>
+      <button type="button" data-open="account-secure">🔐<span>ACCOUNT SECURITY</span></button>
+      <button type="button" data-open="forgot-pin">🔑<span>RESET PIN</span></button>
+      <button type="button" data-open="customer-care">☎️<span>HELP & SUPPORT</span></button>
+    </div>
+  </details>
 
-    <button type="button" data-open="marketplace">🛍️<span>MARKETPLACE</span></button>
-    <button type="button" data-open="bills">🧾<span>PAY BILL</span></button>
-    <button type="button" data-open="global-transfer">🌍<span>GLOBAL TRANSFER</span></button>
+  <details class="wp-entry-card">
+    <summary>
+      <span class="wp-entry-icon">🚀</span>
+      <span class="wp-entry-name">EARN MONEY</span>
+      <small>Trade, business and opportunities</small>
+      <span class="wp-entry-arrow">＋</span>
+    </summary>
 
-    <button type="button" data-open="chama">👥<span>CHAMA GROUPS</span></button>
-    <button type="button" data-open="personal">🏦<span>PERSONAL SAVINGS</span></button>
-    <button type="button" data-open="financial-growth">📈<span>FINANCIAL GROWTH</span></button>
+    <div class="wp-entry-services">
+      <button type="button" data-open="marketplace">🛍️<span>MARKETPLACE</span></button>
+      <button type="button" data-open="financial-growth">📈<span>FINANCIAL GROWTH</span></button>
+    </div>
+  </details>
 
-    <button type="button" data-open="account-balances">💳<span>MY ACCOUNTS</span></button>
-    <button type="button" data-open="account-secure">🔐<span>ACCOUNT SECURITY</span></button>
-    <button type="button" data-open="forgot-pin">🔑<span>RESET PIN</span></button>
+  <details class="wp-entry-card">
+    <summary>
+      <span class="wp-entry-icon">🌐</span>
+      <span class="wp-entry-name">CONNECT WITH PEOPLE</span>
+      <small>Social network and communication</small>
+      <span class="wp-entry-arrow">＋</span>
+    </summary>
 
-    <button type="button" data-open="customer-care">☎️<span>HELP & SUPPORT</span></button>
-<button type="button" data-open="member-chat">
-  💬<span>MEMBER CHAT</span>
-</button>
-     <button type="button" data-open="member-social">
-  🌐<span>WAKAÛNDŪ SOCIAL</span>
-</button>
-  </div>
+    <div class="wp-entry-services">
+      <button type="button" data-open="member-social">🌐<span>WAKAÛNDŪ SOCIAL</span></button>
+      <button type="button" data-open="member-chat">💬<span>MEMBER CHAT</span></button>
+    </div>
+  </details>
+
+</div>
 
   <p id="message" aria-live="polite"></p>
 
