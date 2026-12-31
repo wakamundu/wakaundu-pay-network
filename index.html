@@ -6774,22 +6774,26 @@ async function socialOpenMemberProfile(memberId) {
             WAKAÛNDŪ MEMBER
           </p>
 
-          <div style="
+                    <div style="
             display:flex;
             justify-content:center;
-            gap:22px;
+            gap:12px;
             flex-wrap:wrap;
             margin:14px 0;
-            color:#071b2e;
           ">
-            <span>
+            <button type="button" class="action"
+              data-social-connection-list="followers"
+              data-social-member-id="${socialEscape(memberId)}">
               <strong>${Number(connections.followers_count || 0)}</strong>
               Followers
-            </span>
-            <span>
+            </button>
+
+            <button type="button" class="action"
+              data-social-connection-list="following"
+              data-social-member-id="${socialEscape(memberId)}">
               <strong>${Number(connections.following_count || 0)}</strong>
               Following
-            </span>
+            </button>
           </div>
 
           ${
@@ -6870,9 +6874,154 @@ async function socialOpenMemberProfile(memberId) {
   }
 }
 
+async function socialOpenMemberConnectionList(memberId, listType) {
+  const view = document.getElementById("socialMemberProfileView");
+
+  if (!view || !memberId) return;
+
+  if (!["followers", "following"].includes(listType)) return;
+
+  const heading =
+    listType === "followers" ? "Followers" : "Following";
+
+  view.style.display = "block";
+  view.innerHTML = "<p>Loading " + heading.toLowerCase() + "...</p>";
+
+  try {
+    const data = await apiRequest(
+      "/api/social/profile/" +
+      encodeURIComponent(memberId) +
+      "/" + listType
+    );
+
+    const members = data.members || [];
+
+    view.innerHTML = `
+      <button type="button" class="action"
+        data-social-connections-back="${socialEscape(memberId)}">
+        ← Back to Profile
+      </button>
+
+      <h3 style="color:#071b2e">${heading}</h3>
+
+      ${
+        members.length
+          ? members.map(member => `
+              <button type="button"
+                data-social-profile="${socialEscape(member.member_id)}"
+                style="
+                  display:flex;
+                  align-items:center;
+                  gap:12px;
+                  width:100%;
+                  padding:10px;
+                  margin:7px 0;
+                  border:1px solid #d5ad45;
+                  border-radius:12px;
+                  background:#fff;
+                  color:#071b2e;
+                  text-align:left;
+                ">
+
+                ${
+                  member.profile_photo_url
+                    ? `<img
+                        src="${socialEscape(member.profile_photo_url)}"
+                        alt=""
+                        style="
+                          width:46px;
+                          height:46px;
+                          border-radius:50%;
+                          object-fit:cover;
+                          flex-shrink:0;
+                        ">`
+                    : `<span style="
+                        width:46px;
+                        height:46px;
+                        border-radius:50%;
+                        display:flex;
+                        align-items:center;
+                        justify-content:center;
+                        flex-shrink:0;
+                        background:#123f69;
+                        color:#f3c64e;
+                        font-weight:bold;
+                      ">W</span>`
+                }
+
+                <strong>${socialEscape(
+                  member.full_name || "Wakaûndū Member"
+                )}</strong>
+              </button>
+            `).join("")
+          : `<p>No ${heading.toLowerCase()} to display yet.</p>`
+      }
+    `;
+
+  } catch (error) {
+    view.innerHTML = `
+      <button type="button" class="action"
+        data-social-connections-back="${socialEscape(memberId)}">
+        ← Back to Profile
+      </button>
+
+      <p>${socialEscape(
+        error.message || "Could not load this member list."
+      )}</p>
+    `;
+  }
+}
+
 document.getElementById("socialMemberProfileView")?.addEventListener(
   "click",
   async event => {
+    const listButton = event.target.closest(
+      "[data-social-connection-list]"
+    );
+
+    if (listButton) {
+      await socialOpenMemberConnectionList(
+        listButton.dataset.socialMemberId,
+        listButton.dataset.socialConnectionList
+      );
+      return;
+    }
+
+    const backToProfile = event.target.closest(
+      "[data-social-connections-back]"
+    );
+
+    if (backToProfile) {
+      await socialOpenMemberProfile(
+        backToProfile.dataset.socialConnectionsBack
+      );
+      return;
+    }
+
+    const backToFeed = event.target.closest(
+      "[data-social-profile-back]"
+    );
+
+    if (backToFeed) {
+      const view = document.getElementById("socialMemberProfileView");
+      const feed = document.getElementById("socialFeedList");
+
+      if (view) view.style.display = "none";
+      if (feed) feed.style.display = "block";
+      return;
+    }
+
+    const memberButton = event.target.closest(
+      "[data-social-profile]"
+    );
+
+    if (memberButton) {
+      await socialOpenMemberProfile(
+        memberButton.dataset.socialProfile
+      );
+      return;
+    }
+
     const button = event.target.closest("[data-social-follow]");
     if (!button) return;
 
@@ -6906,7 +7055,6 @@ document.getElementById("socialMemberProfileView")?.addEventListener(
     }
   }
 );
-   
 document.getElementById("socialFeedList")?.addEventListener(
   "click",
   async event => {
