@@ -3359,7 +3359,47 @@ async function socialGetOwnProfile(db, session) {
     profile
   };
 }
+async function socialGetMemberProfile(db, session, profileId) {
+  const viewerId = await socialMemberId(session);
+  const targetId = String(profileId || "").trim();
 
+  if (!targetId) {
+    throw new Error("Member profile not found.");
+  }
+
+  const profile = await db.prepare(`
+    SELECT
+      m.id AS member_id,
+      m.full_name,
+      p.bio,
+      p.location,
+      p.website,
+      p.profile_photo_url,
+      p.cover_photo_url,
+      p.privacy
+    FROM wp_members m
+    INNER JOIN wp_social_profiles p
+      ON p.member_id = m.id
+    WHERE m.id = ?
+      AND UPPER(COALESCE(m.status, 'ACTIVE')) = 'ACTIVE'
+    LIMIT 1
+  `).bind(targetId).first();
+
+  if (!profile) {
+    throw new Error("Member profile not found.");
+  }
+
+  const privacy = String(profile.privacy || "PUBLIC").toUpperCase();
+
+  if (privacy === "PRIVATE" && viewerId !== targetId) {
+    throw new Error("This member's profile is private.");
+  }
+
+  return {
+    success: true,
+    profile
+  };
+}
 async function socialUpdateOwnProfile(db, session, body) {
   const memberId = await socialMemberId(session);
 
@@ -7926,7 +7966,17 @@ if (
   return socialCreateStory(db, session, data);
 }
   /* MEMBER PROFILE ROUTES */
+  const memberProfileMatch = path.match(
+    /^\/api\/social\/profile\/([^/]+)$/
+  );
 
+  if (memberProfileMatch && method === "GET") {
+    return socialGetMemberProfile(
+      db,
+      session,
+      decodeURIComponent(memberProfileMatch[1])
+    );
+  }
   if (
     method === "GET" &&
     path === "/api/social/profile"
