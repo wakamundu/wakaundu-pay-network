@@ -2952,7 +2952,6 @@ async function ensureSocialTables(db) {
     )`,
  
     `CREATE TABLE IF NOT EXISTS wp_social_groups (
-    `CREATE TABLE IF NOT EXISTS wp_social_groups (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       description TEXT DEFAULT '',
