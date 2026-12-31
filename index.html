@@ -6415,7 +6415,13 @@ const profilePreview = document.getElementById("socialProfilePreview");
 profilePreview.src = p.profile_photo_url || "";
 profilePreview.style.display =
   p.profile_photo_url ? "block" : "none";
+const headerAvatar = document.getElementById("socialProfileHeaderAvatar");
 
+if (headerAvatar) {
+  headerAvatar.src = p.profile_photo_url || "";
+  headerAvatar.style.display =
+    p.profile_photo_url ? "block" : "none";
+}
 const coverPreview = document.getElementById("socialCoverPreview");
 coverPreview.src = p.cover_photo_url || "";
 coverPreview.style.display =
