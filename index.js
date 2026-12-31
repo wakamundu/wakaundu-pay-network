@@ -3367,6 +3367,13 @@ async function socialGetMemberProfile(db, session, profileId) {
     throw new Error("Member profile not found.");
   }
 
+  await db.prepare(`
+    INSERT OR IGNORE INTO wp_social_profiles (member_id)
+    SELECT id
+    FROM wp_members
+    WHERE id = ?
+  `).bind(targetId).run();
+
   const profile = await db.prepare(`
     SELECT
       m.id AS member_id,
@@ -3381,7 +3388,6 @@ async function socialGetMemberProfile(db, session, profileId) {
     INNER JOIN wp_social_profiles p
       ON p.member_id = m.id
     WHERE m.id = ?
-      AND UPPER(COALESCE(m.status, 'ACTIVE')) = 'ACTIVE'
     LIMIT 1
   `).bind(targetId).first();
 
