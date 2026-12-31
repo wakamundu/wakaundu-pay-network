@@ -6542,13 +6542,25 @@ async function socialLoadFeed() {
         color:#071b2e;
       ">
 
-        <strong>
+                <button
+          type="button"
+          class="action"
+          data-social-profile="${socialEscape(post.member_id)}"
+          style="
+            border:0;
+            background:transparent;
+            color:#123f69;
+            font-weight:700;
+            padding:4px 0;
+            text-align:left;
+          "
+        >
           ${socialEscape(
             post.full_name ||
             post.member_name ||
             "Wakaûndū Member"
           )}
-        </strong>
+        </button>
 
         <p style="white-space:pre-wrap;margin:10px 0">
           ${socialEscape(post.content || "")}
