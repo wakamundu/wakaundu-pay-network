@@ -3402,13 +3402,13 @@ function updateLoggedInDisplay() {
     "min-width:0;overflow-wrap:anywhere;";
 
   const person = document.createElement("strong");
-  person.textContent = name;
+  person.textContent = "Member";
 
   details.append(person);
 
   if (phone) {
     const phoneLine = document.createElement("small");
-    phoneLine.textContent = "Phone: " + phone;
+    phoneLine.textContent = "Member Number: " + phone;
     phoneLine.style.display = "block";
     details.appendChild(phoneLine);
   }
