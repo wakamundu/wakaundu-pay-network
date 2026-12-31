@@ -6682,7 +6682,85 @@ document.getElementById("socialPostForm")?.addEventListener("submit", async even
     socialStatus(error.message || "Post failed.", true);
   }
 });
+async function socialOpenMemberProfile(memberId) {
+  const view = document.getElementById("socialMemberProfileView");
+  const feed = document.getElementById("socialFeedList");
 
+  if (!view || !feed || !memberId) return;
+
+  view.style.display = "block";
+  feed.style.display = "none";
+  view.textContent = "Loading member profile...";
+
+  try {
+    const data = await apiRequest(
+      "/api/social/profile/" + encodeURIComponent(memberId)
+    );
+
+    const p = data.profile || {};
+
+    view.innerHTML = `
+      <button
+        type="button"
+        class="action"
+        data-social-profile-back
+      >
+        ← Back to Feed
+      </button>
+
+      <div style="text-align:center;margin-top:14px">
+        ${
+          p.profile_photo_url
+            ? `<img
+                src="${socialEscape(p.profile_photo_url)}"
+                alt="Member profile photo"
+                style="width:100px;height:100px;object-fit:cover;border-radius:50%"
+              >`
+            : ""
+        }
+
+        <h3>${socialEscape(p.full_name || "Wakaûndū Member")}</h3>
+
+        <p>${socialEscape(p.bio || "Welcome to this Wakaûndū profile.")}</p>
+
+        ${
+          p.location
+            ? `<p>📍 ${socialEscape(p.location)}</p>`
+            : ""
+        }
+
+        ${
+          p.website
+            ? `<p>${socialEscape(p.website)}</p>`
+            : ""
+        }
+      </div>
+    `;
+  } catch (error) {
+    view.innerHTML = `
+      <button
+        type="button"
+        class="action"
+        data-social-profile-back
+      >
+        ← Back to Feed
+      </button>
+      <p>${socialEscape(
+        error.message || "This member profile could not be loaded."
+      )}</p>
+    `;
+  }
+}
+
+document.getElementById("socialMemberProfileView")?.addEventListener(
+  "click",
+  event => {
+    if (event.target.closest("[data-social-profile-back]")) {
+      document.getElementById("socialMemberProfileView").style.display = "none";
+      document.getElementById("socialFeedList").style.display = "block";
+    }
+  }
+);
 document.getElementById("socialFeedList")?.addEventListener(
   "click",
   async event => {
