@@ -696,33 +696,43 @@ main {
 #memberDashboardContent .wp-section-title {
   display: none;
 }
-
 #memberDashboardContent .wp-balance-grid {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 7px;
-  margin: 7px 0 10px;
+  gap: 8px;
+  margin: 8px 0 12px;
 }
 
 #memberDashboardContent .wp-balance-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
-  padding: 8px 6px;
+  min-height: 76px;
+  padding: 11px 10px;
   border: 1px solid #c69a36;
-  border-radius: 10px;
+  border-radius: 12px;
   background: linear-gradient(145deg,#123f69,#071b2e);
-  text-align: center;
+  text-align: left;
+  box-shadow: 0 3px 9px rgba(0,0,0,.14);
 }
 
 #memberDashboardContent .wp-balance-card small {
   color: #f3c64e;
   font-size: 9px;
-  font-weight: bold;
+  font-weight: 800;
+  letter-spacing: .45px;
+  line-height: 1.4;
 }
 
 #memberDashboardContent .wp-balance-card h3 {
-  color: white;
-  font-size: 15px;
-  margin: 5px 0 0;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: .2px;
+  font-variant-numeric: tabular-nums;
+  margin: 7px 0 0;
   overflow-wrap: anywhere;
 }
 
