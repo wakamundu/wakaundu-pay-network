@@ -6907,37 +6907,6 @@ document.getElementById("socialMemberProfileView")?.addEventListener(
   }
 );
    
-    const button = event.target.closest("[data-social-follow]");
-    if (!button) return;
-
-    const memberId = button.dataset.socialFollow;
-    const isFollowing = button.dataset.following === "yes";
-
-    button.disabled = true;
-    button.textContent = "Please wait...";
-
-    try {
-      await apiRequest(
-        "/api/social/profile/" +
-        encodeURIComponent(memberId) +
-        "/follow",
-        {
-          method: isFollowing ? "DELETE" : "POST"
-        }
-      );
-
-      await socialOpenMemberProfile(memberId);
-
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = isFollowing
-        ? "Following · Unfollow"
-        : "＋ Follow";
-
-      alert(error.message || "Could not update follow status.");
-    }
-  }
-);
 document.getElementById("socialFeedList")?.addEventListener(
   "click",
   async event => {
