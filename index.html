@@ -6906,9 +6906,7 @@ document.getElementById("socialMemberProfileView")?.addEventListener(
     }
   }
 );
-   document.getElementById("socialMemberProfileView")?.addEventListener(
-  "click",
-  async event => {
+   
     const button = event.target.closest("[data-social-follow]");
     if (!button) return;
 
