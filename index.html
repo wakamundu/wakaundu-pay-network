@@ -2267,14 +2267,46 @@ main > .panel[style*="display: block"] {
 
     <form id="socialProfileForm">
 
-      <label for="socialProfilePhoto">Profile photo URL</label>
-      <input id="socialProfilePhoto" type="url"
-        placeholder="Cloudinary photo URL">
+      <label for="socialProfileFile">Choose Profile Photo</label>
+<input
+  id="socialProfileFile"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+>
 
-      <label for="socialCoverPhoto">Cover photo URL</label>
-      <input id="socialCoverPhoto" type="url"
-        placeholder="Cloudinary cover photo URL">
+<img
+  id="socialProfilePreview"
+  alt="Profile photo preview"
+  style="display:none;width:100px;height:100px;
+  object-fit:cover;border-radius:50%;margin:8px 0"
+>
 
+<input
+  id="socialProfilePhoto"
+  type="url"
+  placeholder="Uploaded profile photo URL"
+  readonly
+>
+<label for="socialCoverFile">Choose Cover Photo</label>
+<input
+  id="socialCoverFile"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+>
+
+<img
+  id="socialCoverPreview"
+  alt="Cover photo preview"
+  style="display:none;width:100%;height:120px;
+  object-fit:cover;border-radius:10px;margin:8px 0"
+>
+
+<input
+  id="socialCoverPhoto"
+  type="url"
+  placeholder="Uploaded cover photo URL"
+  readonly
+>
       <label for="socialProfileBio">About me</label>
       <textarea id="socialProfileBio" maxlength="500"
         placeholder="Tell people about yourself"></textarea>
