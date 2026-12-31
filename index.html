@@ -6764,9 +6764,14 @@ document.getElementById("socialMemberProfileView")?.addEventListener(
 document.getElementById("socialFeedList")?.addEventListener(
   "click",
   async event => {
+        const profile = event.target.closest("[data-social-profile]");
     const like = event.target.closest("[data-social-react]");
     const comment = event.target.closest("[data-social-comment]");
 
+    if (profile) {
+      await socialOpenMemberProfile(profile.dataset.socialProfile);
+      return;
+    }
     if (like) {
       try {
         await apiRequest(
