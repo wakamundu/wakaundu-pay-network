@@ -6701,12 +6701,17 @@ async function socialOpenMemberProfile(memberId) {
     const p = data.profile || {};
     const name = p.full_name || "Wakaûndū Member";
 
+    const postsData = await apiRequest(
+      "/api/social/profile/" +
+      encodeURIComponent(memberId) +
+      "/posts"
+    );
+
+    const posts = postsData.posts || [];
+
     view.innerHTML = `
-      <button
-        type="button"
-        class="action"
-        data-social-profile-back
-      >
+      <button type="button" class="action"
+        data-social-profile-back>
         ← Back to Feed
       </button>
 
@@ -6718,7 +6723,6 @@ async function socialOpenMemberProfile(memberId) {
         background:#fff;
         color:#071b2e;
       ">
-
         <div style="
           height:190px;
           background:#123f69;
@@ -6726,15 +6730,9 @@ async function socialOpenMemberProfile(memberId) {
         ">
           ${
             p.cover_photo_url
-              ? `<img
-                  src="${socialEscape(p.cover_photo_url)}"
+              ? `<img src="${socialEscape(p.cover_photo_url)}"
                   alt="Member cover photo"
-                  style="
-                    width:100%;
-                    height:190px;
-                    object-fit:cover;
-                  "
-                >`
+                  style="width:100%;height:190px;object-fit:cover">`
               : `<div style="
                   height:190px;
                   display:flex;
@@ -6742,82 +6740,42 @@ async function socialOpenMemberProfile(memberId) {
                   justify-content:center;
                   color:#d5ad45;
                   font-weight:700;
-                  letter-spacing:2px;
-                ">
+                  letter-spacing:2px">
                   WAKAÛNDŪ
                 </div>`
           }
         </div>
 
-        <div style="
-          padding:0 14px 18px;
-          text-align:center;
-        ">
-
+        <div style="padding:0 14px 18px;text-align:center">
           <div style="margin-top:-52px;position:relative">
             ${
               p.profile_photo_url
-                ? `<img
-                    src="${socialEscape(p.profile_photo_url)}"
+                ? `<img src="${socialEscape(p.profile_photo_url)}"
                     alt="Member profile photo"
-                    style="
-                      width:104px;
-                      height:104px;
-                      object-fit:cover;
-                      border-radius:50%;
-                      border:5px solid #fff;
-                      background:#fff;
-                    "
-                  >`
-                : `<div style="
-                    width:104px;
-                    height:104px;
-                    margin:auto;
-                    display:flex;
-                    align-items:center;
-                    justify-content:center;
-                    border-radius:50%;
-                    border:5px solid #fff;
-                    background:#123f69;
-                    color:#d5ad45;
-                    font-size:30px;
-                    font-weight:700;
-                  ">
-                    W
-                  </div>`
+                    style="width:104px;height:104px;object-fit:cover;
+                    border-radius:50%;border:5px solid #fff">`
+                : `<div style="width:104px;height:104px;margin:auto;
+                    display:flex;align-items:center;justify-content:center;
+                    border-radius:50%;border:5px solid #fff;
+                    background:#123f69;color:#d5ad45;
+                    font-size:30px;font-weight:700">W</div>`
             }
           </div>
 
-          <h2 style="
-            margin:10px 0 3px;
-            color:#071b2e;
-            font-size:22px;
-          ">
+          <h2 style="margin:10px 0 3px;color:#071b2e">
             ${socialEscape(name)}
           </h2>
 
-          <p style="
-            margin:4px 0 12px;
-            color:#b18a2d;
-            font-size:12px;
-            font-weight:700;
-            letter-spacing:1px;
-          ">
+          <p style="color:#b18a2d;font-size:12px;font-weight:700">
             WAKAÛNDŪ MEMBER
           </p>
 
-          <div style="
-            border-top:1px solid #e5e7eb;
-            padding-top:12px;
-            text-align:left;
-          ">
-            <h3 style="color:#071b2e">About</h3>
-
-            <p style="color:#34495e">
-              ${socialEscape(
-                p.bio || "Welcome to this Wakaûndū profile."
-              )}
-            </p>
+          <div style="border-top:1px solid #e5e7eb;
+            padding-top:12px;text-align:left">
+            <h3>About</h3>
+            <p>${socialEscape(
+              p.bio || "Welcome to this Wakaûndū profile."
+            )}</p>
 
             ${
               p.location
@@ -6831,17 +6789,45 @@ async function socialOpenMemberProfile(memberId) {
                 : ""
             }
           </div>
-
         </div>
       </div>
+
+      <section style="margin-top:16px">
+        <h3 style="color:#071b2e">📰 Posts</h3>
+
+        ${
+          posts.length
+            ? posts.map(post => `
+                <article style="
+                  border:1px solid #d5ad45;
+                  border-radius:10px;
+                  padding:12px;
+                  margin:10px 0;
+                  background:#fff;
+                  color:#071b2e;
+                ">
+                  <strong>${socialEscape(name)}</strong>
+
+                  <p style="white-space:pre-wrap">
+                    ${socialEscape(post.content || "")}
+                  </p>
+
+                  <small>${socialEscape(post.created_at || "")}</small>
+
+                  <p style="margin:8px 0">
+                    👍 ${Number(post.reaction_count || 0)}
+                    &nbsp; 💬 ${Number(post.comment_count || 0)}
+                  </p>
+                </article>
+              `).join("")
+            : "<p>This member has not shared any public posts yet.</p>"
+        }
+      </section>
     `;
   } catch (error) {
     view.innerHTML = `
-      <button
-        type="button"
-        class="action"
-        data-social-profile-back
-      >
+      <button type="button" class="action"
+        data-social-profile-back>
         ← Back to Feed
       </button>
       <p>${socialEscape(
