@@ -3552,7 +3552,75 @@ async function socialGetMemberConnections(db, session, profileId) {
     relationship: relationship?.status || "NONE"
   };
 }
+async function socialListMemberConnections(
+  db,
+  session,
+  profileId,
+  listType
+) {
+  const viewerId = await socialMemberId(session);
+  const targetId = String(profileId || "").trim();
 
+  if (!targetId) {
+    throw new Error("Member profile not found.");
+  }
+
+  if (!["followers", "following"].includes(listType)) {
+    throw new Error("Invalid connection list.");
+  }
+
+  const profile = await db.prepare(`
+    SELECT m.id AS member_id, p.privacy
+    FROM wp_members m
+    INNER JOIN wp_social_profiles p
+      ON p.member_id = m.id
+    WHERE m.id = ?
+    LIMIT 1
+  `).bind(targetId).first();
+
+  if (!profile) {
+    throw new Error("Member profile not found.");
+  }
+
+  const privacy = String(profile.privacy || "PUBLIC").toUpperCase();
+
+  if (privacy === "PRIVATE" && viewerId !== targetId) {
+    throw new Error("This member's profile is private.");
+  }
+
+  const memberColumn =
+    listType === "followers" ? "f.follower_id" : "f.following_id";
+
+  const ownerColumn =
+    listType === "followers" ? "f.following_id" : "f.follower_id";
+
+  const result = await db.prepare(`
+    SELECT
+      m.id AS member_id,
+      m.full_name,
+      p.profile_photo_url
+    FROM wp_social_follows f
+    INNER JOIN wp_members m
+      ON m.id = ${memberColumn}
+    LEFT JOIN wp_social_profiles p
+      ON p.member_id = m.id
+    WHERE ${ownerColumn} = ?
+      AND f.status = 'ACTIVE'
+      AND UPPER(m.status) = 'ACTIVE'
+      AND (
+        COALESCE(UPPER(p.privacy), 'PUBLIC') = 'PUBLIC'
+        OR m.id = ?
+      )
+    ORDER BY f.created_at DESC
+    LIMIT 100
+  `).bind(targetId, viewerId).all();
+
+  return {
+    success: true,
+    type: listType,
+    members: result.results || []
+  };
+}
 async function socialFollowMember(db, session, profileId) {
   const viewerId = await socialMemberId(session);
   const targetId = String(profileId || "").trim();
@@ -8230,7 +8298,18 @@ if (
       decodeURIComponent(memberConnectionsMatch[1])
     );
   }
+  const memberConnectionListMatch = path.match(
+    /^\/api\/social\/profile\/([^/]+)\/(followers|following)$/
+  );
 
+  if (memberConnectionListMatch && method === "GET") {
+    return socialListMemberConnections(
+      db,
+      session,
+      decodeURIComponent(memberConnectionListMatch[1]),
+      memberConnectionListMatch[2]
+    );
+  }
   const memberFollowMatch = path.match(
     /^\/api\/social\/profile\/([^/]+)\/follow$/
   );
