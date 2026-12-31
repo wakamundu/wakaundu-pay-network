@@ -3315,9 +3315,15 @@ function socialText(value, maxLength = 5000) {
 function socialId() {
   return crypto.randomUUID();
 }
-
 async function socialMemberId(session) {
- async function socialGetOwnProfile(db, session) {
+  if (!session || session.role !== "member" || !session.member_id) {
+    throw new Error("A valid member login is required.");
+  }
+
+  return String(session.member_id);
+}
+
+async function socialGetOwnProfile(db, session) {
   const memberId = await socialMemberId(session);
 
   await db.prepare(`
@@ -3436,12 +3442,6 @@ async function socialUpdateOwnProfile(db, session, body) {
     success: true,
     message: "Your profile has been updated."
   };
-}
-   if (!session || session.role !== "member" || !session.member_id) {
-    throw new Error("A valid member login is required.");
-  }
-
-  return String(session.member_id);
 }
 
 async function socialGetGroup(db, groupId) {
