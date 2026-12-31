@@ -6412,7 +6412,21 @@ document.getElementById("socialCoverFile")?.addEventListener(
 
     document.getElementById("socialProfileName").textContent =
       p.full_name || "Wakaûndū Member";
+document.getElementById("socialProfileBioDisplay").textContent =
+  p.bio || "Welcome to your Wakaûndū profile.";
 
+document.getElementById("socialProfileLocationDisplay").textContent =
+  p.location ? "📍 " + p.location : "";
+
+const websiteDisplay = document.getElementById("socialProfileWebsiteDisplay");
+
+if (p.website) {
+  websiteDisplay.textContent = "🌐 " + p.website;
+  websiteDisplay.style.display = "block";
+} else {
+  websiteDisplay.textContent = "";
+  websiteDisplay.style.display = "none";
+}
     document.getElementById("socialProfileBio").value = p.bio || "";
     document.getElementById("socialProfileLocation").value = p.location || "";
     document.getElementById("socialProfileWebsite").value = p.website || "";
