@@ -3317,7 +3317,127 @@ function socialId() {
 }
 
 async function socialMemberId(session) {
-  if (!session || session.role !== "member" || !session.member_id) {
+ async function socialGetOwnProfile(db, session) {
+  const memberId = await socialMemberId(session);
+
+  await db.prepare(`
+    INSERT OR IGNORE INTO wp_social_profiles (member_id)
+    VALUES (?)
+  `).bind(memberId).run();
+
+  const profile = await db.prepare(`
+    SELECT
+      m.id AS member_id,
+      m.full_name,
+      p.bio,
+      p.location,
+      p.website,
+      p.profile_photo_url,
+      p.cover_photo_url,
+      p.privacy,
+      p.created_at,
+      p.updated_at
+    FROM wp_members m
+    INNER JOIN wp_social_profiles p
+      ON p.member_id = m.id
+    WHERE m.id = ?
+    LIMIT 1
+  `).bind(memberId).first();
+
+  if (!profile) {
+    throw new Error("Member profile not found.");
+  }
+
+  return {
+    success: true,
+    profile
+  };
+}
+
+async function socialUpdateOwnProfile(db, session, body) {
+  const memberId = await socialMemberId(session);
+
+  const bio = socialText(body.bio, 500);
+  const location = socialText(body.location, 120);
+  const website = socialText(body.website, 250);
+  const profilePhoto = socialText(body.profile_photo_url, 500);
+  const coverPhoto = socialText(body.cover_photo_url, 500);
+  const privacy = String(body.privacy || "PUBLIC").toUpperCase();
+
+  if (!["PUBLIC", "PRIVATE"].includes(privacy)) {
+    throw new Error("Invalid profile privacy setting.");
+  }
+
+  for (const photoUrl of [profilePhoto, coverPhoto]) {
+    if (photoUrl) {
+      let parsedUrl;
+
+      try {
+        parsedUrl = new URL(photoUrl);
+      } catch {
+        throw new Error("Invalid profile photo URL.");
+      }
+
+      if (
+        parsedUrl.protocol !== "https:" ||
+        parsedUrl.hostname !== "res.cloudinary.com" ||
+        !parsedUrl.pathname.startsWith("/ebz51vd6/")
+      ) {
+        throw new Error("Profile photos must use your Wakaûndū Cloudinary account.");
+      }
+    }
+  }
+
+  if (website) {
+    let parsedWebsite;
+
+    try {
+      parsedWebsite = new URL(website);
+    } catch {
+      throw new Error("Enter a valid website URL.");
+    }
+
+    if (!["http:", "https:"].includes(parsedWebsite.protocol)) {
+      throw new Error("Website must use HTTP or HTTPS.");
+    }
+  }
+
+  await db.prepare(`
+    INSERT INTO wp_social_profiles (
+      member_id,
+      bio,
+      location,
+      website,
+      profile_photo_url,
+      cover_photo_url,
+      privacy,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(member_id) DO UPDATE SET
+      bio = excluded.bio,
+      location = excluded.location,
+      website = excluded.website,
+      profile_photo_url = excluded.profile_photo_url,
+      cover_photo_url = excluded.cover_photo_url,
+      privacy = excluded.privacy,
+      updated_at = datetime('now')
+  `).bind(
+    memberId,
+    bio,
+    location,
+    website,
+    profilePhoto || null,
+    coverPhoto || null,
+    privacy
+  ).run();
+
+  return {
+    success: true,
+    message: "Your profile has been updated."
+  };
+}
+   if (!session || session.role !== "member" || !session.member_id) {
     throw new Error("A valid member login is required.");
   }
 
