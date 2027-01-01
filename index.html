@@ -6665,34 +6665,42 @@ async function loadMemberChatMessages() {
     );
 
     if (!result || result.success === false) {
-      throw new Error(result?.message || "Could not load messages.");
+      throw new Error(
+        result?.message || "Could not load messages."
+      );
     }
 
     messagesBox.replaceChildren();
 
-    (result.messages || []).forEach((message) => {
-      const item = document.createElement("div");
-      item.className = "member-chat-message";
+    const messages = result.messages || [];
 
-      item.style.padding = "10px";
-      item.style.margin = "7px 0";
-      item.style.borderRadius = "10px";
-      item.style.background = "#eef3f7";
+    messages.forEach((message) => {
+      const isMine =
+        message.is_mine === true ||
+        message.is_mine === 1 ||
+        message.is_mine === "1";
+
+      const item = document.createElement("div");
+      item.className =
+        "member-chat-message " +
+        (isMine ? "is-mine" : "is-received");
 
       const sender = document.createElement("strong");
-      sender.textContent = "Member: ";
+      sender.textContent = isMine
+        ? "You"
+        : (message.sender_name || "Member");
 
-      const content = document.createElement("span");
+      const content = document.createElement("div");
+      content.className = "member-chat-message-content";
       content.textContent = message.message || "";
 
       const time = document.createElement("small");
-      time.style.display = "block";
-      time.style.marginTop = "5px";
-      time.style.color = "#666";
 
       let timestamp = "";
+
       if (message.created_at) {
         const date = new Date(message.created_at);
+
         timestamp = isNaN(date.getTime())
           ? message.created_at
           : date.toLocaleString();
@@ -6700,7 +6708,7 @@ async function loadMemberChatMessages() {
 
       time.textContent = timestamp;
 
-      if (message.read_at) {
+      if (isMine && message.read_at) {
         time.textContent += " • Read";
       }
 
@@ -6708,20 +6716,21 @@ async function loadMemberChatMessages() {
       messagesBox.appendChild(item);
     });
 
-    if (!result.messages || !result.messages.length) {
+    if (!messages.length) {
       messagesBox.textContent =
         "No messages yet. Send the first message.";
     }
 
     messagesBox.scrollTop = messagesBox.scrollHeight;
+
   } catch (error) {
     messagesBox.textContent =
       error.message || "Unable to load messages.";
+
   } finally {
     memberChatLoading = false;
   }
 }
-
 /* START OR OPEN CONVERSATION */
 
 chatEl("memberChatStartForm")?.addEventListener("submit", async (event) => {
