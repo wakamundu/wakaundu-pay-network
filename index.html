@@ -6407,11 +6407,10 @@ async function socialLoadStories() {
           class="action social-view-story"
           data-media-id="${socialEscape(story.media_id)}"
 data-category="${socialEscape(story.category)}"
-data-media-url="${socialEscape(story.secure_url || "")}">
-   data-member-name="${socialEscape(story.full_name || "Wakaûndū Member")}"
+data-media-url="${socialEscape(story.secure_url || "")}"
+data-member-name="${socialEscape(story.full_name || "Wakaûndū Member")}"
 data-member-photo="${socialEscape(story.profile_photo_url || "")}"
-data-story-caption="${socialEscape(story.caption || "")}">      
-          View Story
+data-story-caption="${socialEscape(story.caption || "")}">         View Story
         </button>
       </article>
     `).join("");
