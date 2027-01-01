@@ -6426,6 +6426,7 @@ async function socialLoadStories() {
   }
 }
 
+
 async function socialOpenStory(mediaId, category) {
   const token = sessionStorage.getItem("wakaunduApiToken");
 
@@ -6471,16 +6472,37 @@ async function socialOpenStory(mediaId, category) {
 
     document.body.appendChild(viewer);
 
-    viewer.querySelector("#socialCloseStory").onclick = () => {
+    function closeStory() {
+      const video = viewer.querySelector("video");
+      if (video) video.pause();
+
       viewer.remove();
+      document.removeEventListener("keydown", handleStoryKey);
       URL.revokeObjectURL(mediaUrl);
-    };
+    }
+
+    function handleStoryKey(event) {
+      if (event.key === "Escape") {
+        closeStory();
+      }
+    }
+
+    viewer.querySelector("#socialCloseStory").onclick = closeStory;
+
+    viewer.addEventListener("click", event => {
+      if (event.target === viewer) {
+        closeStory();
+      }
+    });
+
+    document.addEventListener("keydown", handleStoryKey);
 
   } catch (error) {
     const status = document.getElementById("socialStoriesStatus");
     if (status) status.textContent = error.message;
   }
 }
+
 
 /* Make functions available to the story buttons. */
 window.socialPublishStory = socialPublishStory;
