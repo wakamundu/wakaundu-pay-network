@@ -4295,8 +4295,9 @@ async function socialListStories(db, session) {
       s.caption,
       s.created_at,
       s.expires_at,
-      sm.category,
-      sm.content_type
+      data-media-id="${socialEscape(story.media_id)}"
+data-category="${socialEscape(story.category)}"
+data-media-url="${socialEscape(story.secure_url || "")}">
     FROM wp_social_stories s
     INNER JOIN wp_members m
       ON m.id = s.member_id
