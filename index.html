@@ -6552,6 +6552,7 @@ function startMemberChatRefresh() {
   }, 5000);
 }
 
+
 async function loadMemberChatConversations(silent = false) {
   const list = chatEl("memberChatConversationList");
   if (!list) return;
@@ -6566,7 +6567,6 @@ async function loadMemberChatConversations(silent = false) {
     }
 
     const conversations = result.conversations || [];
-
     list.replaceChildren();
 
     if (!conversations.length) {
@@ -6579,43 +6579,47 @@ async function loadMemberChatConversations(silent = false) {
       const id = conversation.id || conversation.conversation_id;
       if (!id) return;
 
-      const button = document.createElement("button");
-      button.type = "button";
-
-      button.style.display = "flex";
-      button.style.justifyContent = "space-between";
-      button.style.alignItems = "center";
-      button.style.width = "100%";
-      button.style.padding = "12px";
-      button.style.marginBottom = "8px";
-
-      const phone = document.createElement("span");
-      phone.textContent =
-        conversation.other_member_phone ||
-        conversation.phone ||
-        conversation.member_phone ||
+      const name =
+        conversation.other_member_display ||
+        conversation.other_member_name ||
         "Member";
 
-      button.appendChild(phone);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "member-chat-conversation";
+
+      const identity = document.createElement("span");
+      identity.className = "member-chat-conversation-identity";
+
+      const avatar = document.createElement("span");
+      avatar.className = "member-chat-conversation-avatar";
+      avatar.textContent = String(name).trim().charAt(0).toUpperCase() || "M";
+
+      const details = document.createElement("span");
+      details.className = "member-chat-conversation-details";
+
+      const title = document.createElement("strong");
+      title.textContent = name;
+
+      const phone = document.createElement("small");
+      phone.textContent =
+        conversation.other_member_phone || "Wakaûndū member";
+
+      details.append(title, phone);
+      identity.append(avatar, details);
+      button.appendChild(identity);
 
       const unread = Number(conversation.unread_count || 0);
 
       if (unread > 0) {
         const badge = document.createElement("strong");
+        badge.className = "member-chat-unread";
         badge.textContent = String(unread);
-        badge.style.background = "#c69a36";
-        badge.style.color = "#071b2e";
-        badge.style.borderRadius = "20px";
-        badge.style.padding = "3px 9px";
-        badge.style.marginLeft = "10px";
         button.appendChild(badge);
       }
 
       button.addEventListener("click", () => {
-        openMemberChatConversation(
-          id,
-          phone.textContent
-        );
+        openMemberChatConversation(id, name);
       });
 
       list.appendChild(button);
