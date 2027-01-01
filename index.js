@@ -4275,6 +4275,7 @@ async function socialCreateStory(db, session, body) {
   };
 }
 
+
 async function socialListStories(db, session) {
   await socialMemberId(session);
   await ensureSocialStoriesTable(db);
@@ -4285,7 +4286,6 @@ async function socialListStories(db, session) {
   `).run();
 
   const result = await db.prepare(`
-    
     SELECT
       s.id,
       s.member_id,
@@ -4295,9 +4295,9 @@ async function socialListStories(db, session) {
       s.caption,
       s.created_at,
       s.expires_at,
-      data-media-id="${socialEscape(story.media_id)}"
-data-category="${socialEscape(story.category)}"
-data-media-url="${socialEscape(story.secure_url || "")}">
+      sm.category,
+      sm.content_type,
+      sm.secure_url
     FROM wp_social_stories s
     INNER JOIN wp_members m
       ON m.id = s.member_id
@@ -4315,6 +4315,7 @@ data-media-url="${socialEscape(story.secure_url || "")}">
     stories: result.results || []
   };
 }
+
 /* =========================================================
    SOCIAL NETWORK — STAFF MODERATION
    CEO AND MD ONLY
