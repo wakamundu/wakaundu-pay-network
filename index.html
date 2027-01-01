@@ -6415,15 +6415,20 @@ data-story-caption="${socialEscape(story.caption || "")}">         View Story
       </article>
     `).join("");
 
-    box.querySelectorAll(".social-view-story").forEach(button => {
-      button.addEventListener("click", () => {
-        socialOpenStory(
-  button.dataset.mediaId,
-  button.dataset.category,
-  button.dataset.mediaUrl
-);
-      });
-    });
+    
+box.querySelectorAll(".social-view-story").forEach(button => {
+  button.addEventListener("click", () => {
+    socialOpenStory(
+      button.dataset.mediaId,
+      button.dataset.category,
+      button.dataset.mediaUrl,
+      button.dataset.memberName,
+      button.dataset.memberPhoto,
+      button.dataset.storyCaption
+    );
+  });
+});
+
 
   } catch (error) {
     box.textContent = error.message || "Could not load stories.";
