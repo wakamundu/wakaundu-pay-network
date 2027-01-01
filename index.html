@@ -6416,9 +6416,10 @@ data-media-url="${socialEscape(story.secure_url || "")}">
     box.querySelectorAll(".social-view-story").forEach(button => {
       button.addEventListener("click", () => {
         socialOpenStory(
-          button.dataset.mediaId,
-          button.dataset.category
-        );
+  button.dataset.mediaId,
+  button.dataset.category,
+  button.dataset.mediaUrl
+);
       });
     });
 
@@ -6427,83 +6428,68 @@ data-media-url="${socialEscape(story.secure_url || "")}">
   }
 }
 
+function socialOpenStory(mediaId, category, mediaUrl) {
+  if (!mediaUrl) {
+    const status = document.getElementById("socialStoriesStatus");
+    if (status) status.textContent = "Story media URL is missing.";
+    return;
+  }
 
-async function socialOpenStory(mediaId, category) {
-  const token = sessionStorage.getItem("wakaunduApiToken");
+  let parsedUrl;
 
   try {
-    const response = await fetch(
-      API_BASE + "/api/social/media/" + encodeURIComponent(mediaId),
-      {
-        headers: {
-          "Authorization": "Bearer " + token
-        }
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Could not open this story.");
-    }
-
-    const blob = await response.blob();
-    const mediaUrl = URL.createObjectURL(blob);
-
-    const viewer = document.createElement("div");
-
-    viewer.style.cssText =
-      "position:fixed;inset:0;z-index:99999;background:#071b2e;" +
-      "display:flex;align-items:center;justify-content:center;padding:15px;";
-
-    const media = category === "video"
-      ? `<video src="${mediaUrl}" controls autoplay playsinline
-           style="max-width:100%;max-height:85vh"></video>`
-      : `<img src="${mediaUrl}" alt="Member story"
-           style="max-width:100%;max-height:85vh;object-fit:contain">`;
-
-    viewer.innerHTML = `
-      <button type="button"
-        style="position:absolute;top:18px;right:18px;
-        background:#fff;color:#071b2e;padding:12px;
-        border:0;border-radius:8px"
-        id="socialCloseStory">
-        Close ✕
-      </button>
-      ${media}
-    `;
-
-    document.body.appendChild(viewer);
-
-    function closeStory() {
-      const video = viewer.querySelector("video");
-      if (video) video.pause();
-
-      viewer.remove();
-      document.removeEventListener("keydown", handleStoryKey);
-      URL.revokeObjectURL(mediaUrl);
-    }
-
-    function handleStoryKey(event) {
-      if (event.key === "Escape") {
-        closeStory();
-      }
-    }
-
-    viewer.querySelector("#socialCloseStory").onclick = closeStory;
-
-    viewer.addEventListener("click", event => {
-      if (event.target === viewer) {
-        closeStory();
-      }
-    });
-
-    document.addEventListener("keydown", handleStoryKey);
-
-  } catch (error) {
-    const status = document.getElementById("socialStoriesStatus");
-    if (status) status.textContent = error.message;
+    parsedUrl = new URL(mediaUrl);
+  } catch {
+    return;
   }
-}
 
+  if (
+    parsedUrl.protocol !== "https:" ||
+    parsedUrl.hostname !== "res.cloudinary.com"
+  ) return;
+
+  const viewer = document.createElement("div");
+
+  viewer.style.cssText =
+    "position:fixed;inset:0;z-index:99999;background:#071b2e;" +
+    "display:flex;align-items:center;justify-content:center;padding:15px;";
+
+  const media = category === "video"
+    ? `<video src="${mediaUrl}" controls autoplay playsinline
+         style="max-width:100%;max-height:85vh"></video>`
+    : `<img src="${mediaUrl}" alt="Member story"
+         style="max-width:100%;max-height:85vh;object-fit:contain">`;
+
+  viewer.innerHTML = `
+    <button type="button"
+      style="position:absolute;top:18px;right:18px;
+      background:#fff;color:#071b2e;padding:12px;
+      border:0;border-radius:8px"
+      id="socialCloseStory">Close ✕</button>
+    ${media}
+  `;
+
+  document.body.appendChild(viewer);
+
+  function closeStory() {
+    const video = viewer.querySelector("video");
+    if (video) video.pause();
+    viewer.remove();
+    document.removeEventListener("keydown", handleStoryKey);
+  }
+
+  function handleStoryKey(event) {
+    if (event.key === "Escape") closeStory();
+  }
+
+  viewer.querySelector("#socialCloseStory").onclick = closeStory;
+
+  viewer.addEventListener("click", event => {
+    if (event.target === viewer) closeStory();
+  });
+
+  document.addEventListener("keydown", handleStoryKey);
+}
 
 /* Make functions available to the story buttons. */
 window.socialPublishStory = socialPublishStory;
