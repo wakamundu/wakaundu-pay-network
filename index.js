@@ -4285,10 +4285,12 @@ async function socialListStories(db, session) {
   `).run();
 
   const result = await db.prepare(`
+    
     SELECT
       s.id,
       s.member_id,
       m.full_name,
+      p.profile_photo_url,
       s.media_id,
       s.caption,
       s.created_at,
@@ -4298,6 +4300,8 @@ async function socialListStories(db, session) {
     FROM wp_social_stories s
     INNER JOIN wp_members m
       ON m.id = s.member_id
+    LEFT JOIN wp_social_profiles p
+      ON p.member_id = s.member_id
     INNER JOIN wp_social_media sm
       ON sm.id = s.media_id
     WHERE s.expires_at > datetime('now')
