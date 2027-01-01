@@ -1152,7 +1152,14 @@ main > .panel[style*="display: block"] {
   margin-bottom: auto;
   border: 3px solid #c69a36;
 }
-
+.social-story-avatar img {
+  width: 43px;
+  height: 43px;
+  min-width: 43px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid #c69a36;
+   }
 .social-story-card strong {
   font-size: 13px;
 }
@@ -6377,7 +6384,15 @@ async function socialLoadStories() {
 
     box.innerHTML = stories.map(story => `
       <article class="social-story-card">
-        <div class="social-story-avatar">👤</div>
+        ${story.profile_photo_url
+  ? `<img
+      class="social-story-avatar"
+      src="${socialEscape(story.profile_photo_url)}"
+      alt="${socialEscape(story.full_name || "Wakaûndū Member")}"
+      loading="lazy"
+    >`
+  : `<div class="social-story-avatar">👤</div>`
+}
 
         <strong>
           ${socialEscape(story.full_name || "Wakaûndū Member")}
