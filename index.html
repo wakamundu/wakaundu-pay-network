@@ -6406,7 +6406,8 @@ async function socialLoadStories() {
           type="button"
           class="action social-view-story"
           data-media-id="${socialEscape(story.media_id)}"
-          data-category="${socialEscape(story.category)}">
+data-category="${socialEscape(story.category)}"
+data-media-url="${socialEscape(story.secure_url || "")}">
           View Story
         </button>
       </article>
