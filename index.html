@@ -2455,16 +2455,18 @@ main > .panel {
 
   <button class="back" data-home>Back to Home</button>
 </section>
-
 <!-- DEPOSITS AND WITHDRAWALS -->
 <section id="deposits" class="panel">
   <h2>💵 Deposits & Withdrawals</h2>
 
   <div class="service-card">
     <h3>Deposit Funds</h3>
+
     <form data-transaction-form data-service="Deposit">
       <label>Deposit amount (KSh)</label>
-      <input required type="number" min="1" placeholder="Enter deposit amount">
+      <input required type="number" min="1"
+             placeholder="Enter deposit amount">
+
       <label>Deposit channel</label>
       <select required>
         <option value="">Select channel</option>
@@ -2473,16 +2475,26 @@ main > .panel {
         <option>Agent</option>
         <option>Other</option>
       </select>
-<button class="action" type="submit">Submit Deposit Request</button>
+
+      <button class="action" type="submit">
+        Submit Deposit Request
+      </button>
+    </form>
+
     <p class="result"></p>
   </div>
 
   <div class="service-card">
     <h3>Withdraw Funds</h3>
-    <button class="action" data-open="withdraw">Go to Withdraw Money</button>
+    <button class="action" data-open="withdraw">
+      Go to Withdraw Money
+    </button>
   </div>
 
-  <small>Submit Deposit Request. No external payment is received.</small>
+  <small>
+    Submit Deposit Request. No external payment is received.
+  </small>
+
   <button class="back" data-home>Back to Home</button>
 </section>
 
