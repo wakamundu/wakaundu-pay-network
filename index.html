@@ -6772,13 +6772,12 @@ async function socialPublishStory() {
   }
 }
 
-
 async function socialLoadStories() {
   const box = document.getElementById("socialStoriesList");
   if (!box) return;
 
   box.innerHTML = `
-    <div style="padding:14px;color:#102d61">
+    <div class="social-stories-empty">
       Loading Wakaûndū Stories...
     </div>
   `;
@@ -6789,15 +6788,9 @@ async function socialLoadStories() {
 
     if (!stories.length) {
       box.innerHTML = `
-        <div style="
-          padding:15px;
-          color:#758196;
-          font-size:12px;
-          text-align:center;
-          min-width:100%;
-        ">
+        <div class="social-stories-empty">
           No active stories yet.
-          <br>Be the first to share a moment.
+          <span>Be the first to share a moment.</span>
         </div>
       `;
       return;
@@ -6808,20 +6801,7 @@ async function socialLoadStories() {
       const photo = story.profile_photo_url || "";
 
       return `
-        <article style="
-          flex:0 0 94px;
-          min-width:94px;
-          display:flex;
-          flex-direction:column;
-          align-items:center;
-          gap:7px;
-          padding:9px 5px;
-          background:#fff;
-          border:1px solid #e0e6ef;
-          border-radius:14px;
-          text-align:center;
-        ">
-
+        <article class="social-story-card">
           <button
             type="button"
             class="social-view-story"
@@ -6831,65 +6811,22 @@ async function socialLoadStories() {
             data-member-name="${socialEscape(name)}"
             data-member-photo="${socialEscape(photo)}"
             data-story-caption="${socialEscape(story.caption || "")}"
-            aria-label="View story by ${socialEscape(name)}"
-            style="
-              width:76px;
-              height:76px;
-              padding:3px;
-              border:3px solid #c69a36;
-              border-radius:50%;
-              background:linear-gradient(135deg,#102d61,#071b3d);
-              overflow:hidden;
-              cursor:pointer;
-            ">
+            aria-label="View story by ${socialEscape(name)}">
 
             ${
               photo
                 ? `<img
+                    class="social-story-avatar"
                     src="${socialEscape(photo)}"
                     alt=""
-                    loading="lazy"
-                    style="
-                      width:100%;
-                      height:100%;
-                      border-radius:50%;
-                      object-fit:cover;
-                    ">`
-                : `<span style="
-                    display:grid;
-                    place-items:center;
-                    width:100%;
-                    height:100%;
-                    color:#f5c64b;
-                    font-size:25px;
-                    font-weight:900;
-                  ">W</span>`
+                    loading="lazy">`
+                : `<span class="social-story-avatar social-story-fallback">W</span>`
             }
-
           </button>
 
-          <strong style="
-            width:100%;
-            overflow:hidden;
-            text-overflow:ellipsis;
-            white-space:nowrap;
-            color:#102d61;
-            font-size:11px;
-          ">
-            ${socialEscape(name)}
-          </strong>
+          <strong>${socialEscape(name)}</strong>
 
-          <small style="
-            width:100%;
-            overflow:hidden;
-            text-overflow:ellipsis;
-            white-space:nowrap;
-            color:#758196;
-            font-size:9px;
-          ">
-            ${socialEscape(story.caption || "View story")}
-          </small>
-
+          <small>${socialEscape(story.caption || "View story")}</small>
         </article>
       `;
     }).join("");
@@ -6908,8 +6845,11 @@ async function socialLoadStories() {
     });
 
   } catch (error) {
-    box.textContent =
-      error.message || "Could not load stories.";
+    box.innerHTML = `
+      <div class="social-stories-empty">
+        ${socialEscape(error.message || "Could not load stories.")}
+      </div>
+    `;
   }
 }
 
