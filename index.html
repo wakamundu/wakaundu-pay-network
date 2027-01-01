@@ -2894,159 +2894,367 @@ main > .panel {
   <div id="socialStatus" class="result"
     aria-live="polite"></div>
 
-
   <!-- MEMBER PROFILE -->
   <div id="socialProfileTab" style="display:none">
 
-    <h3>My Wakaûndū Profile</h3>
+    <!-- MY PROFILE VIEW -->
+    <div id="socialOwnProfileView">
 
-    <div style="position:relative;margin-bottom:48px">
+      <h3>My Wakaûndū Profile</h3>
 
-      <div id="socialProfileCover"
-        style="
-          height:180px;
-          background:#123f69;
-          background-size:cover;
-          background-position:center;
-          border:1px solid #d5ad45;
-          border-radius:13px;
-        ">
+      <div style="position:relative;margin-bottom:48px">
+
+        <div id="socialProfileCover"
+          style="
+            height:180px;
+            background:#123f69;
+            background-size:cover;
+            background-position:center;
+            border:1px solid #d5ad45;
+            border-radius:13px;
+          ">
+        </div>
+
+        <img id="socialProfileHeaderAvatar"
+          src=""
+          alt="Member profile photo"
+          style="
+            position:absolute;
+            left:18px;
+            bottom:-42px;
+            width:88px;
+            height:88px;
+            border-radius:50%;
+            object-fit:cover;
+            background:#fff;
+            border:4px solid #fff;
+            box-shadow:0 2px 8px rgba(0,0,0,.2);
+          ">
       </div>
 
-      <img id="socialProfileHeaderAvatar"
-        src=""
-        alt="Member profile photo"
-        style="
-          position:absolute;
-          left:18px;
-          bottom:-42px;
-          width:88px;
-          height:88px;
-          border-radius:50%;
-          object-fit:cover;
-          background:#fff;
-          border:4px solid #fff;
-          box-shadow:0 2px 8px rgba(0,0,0,.2);
-        ">
-    </div>
-
-    <div style="
-      padding:13px;
-      background:#fff;
-      border-radius:13px;
-    ">
-
-      <h3 id="socialProfileName">
-        Loading profile...
-      </h3>
-
-      <p style="
-        color:#b18a2d;
-        font-size:12px;
-        font-weight:700;
+      <div style="
+        padding:13px;
+        background:#fff;
+        color:#17243a;
+        border-radius:13px;
       ">
-        WAKAÛNDŪ MEMBER
-      </p>
 
-      <p id="socialProfileBioDisplay">
-        Welcome to your Wakaûndū profile.
-      </p>
+        <h3 id="socialProfileName">Loading profile...</h3>
 
-      <p id="socialProfileLocationDisplay"></p>
-      <p id="socialProfileWebsiteDisplay"></p>
+        <p style="
+          color:#b18a2d;
+          font-size:12px;
+          font-weight:700;
+        ">WAKAÛNDŪ MEMBER</p>
 
-      <button type="button" class="action"
-        id="socialEditProfileBtn"
-        onclick="socialToggleProfileEditor()">
-        ✏️ Edit Profile
-      </button>
+        <p id="socialProfileBioDisplay">
+          Welcome to your Wakaûndū profile.
+        </p>
 
-      <form id="socialProfileForm"
-        style="display:none">
+        <p id="socialProfileLocationDisplay"></p>
+        <p id="socialProfileWebsiteDisplay"></p>
 
-        <label for="socialProfileFile">
-          Profile Photo
-        </label>
-        <input id="socialProfileFile"
-          type="file"
-          accept="image/jpeg,image/png,image/webp">
-
-        <img id="socialProfilePreview"
-          alt="Profile preview"
+        <!-- PROFILE CONNECTION COUNTS -->
+        <div id="socialProfileConnectionStats"
           style="
-            display:none;
-            width:100px;
-            height:100px;
-            object-fit:cover;
-            border-radius:50%;
-            margin:8px 0;
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:8px;
+            margin:14px 0;
+            padding:12px 0;
+            border-top:1px solid #e5eaf0;
+            border-bottom:1px solid #e5eaf0;
           ">
 
-        <input id="socialProfilePhoto"
-          type="url"
-          placeholder="Uploaded profile photo URL"
-          readonly>
+          <button type="button"
+            id="socialFollowersButton"
+            data-social-connection-list="followers"
+            style="
+              border:0;
+              background:#f3f6fa;
+              border-radius:9px;
+              padding:10px 5px;
+              color:#123f69;
+              font-weight:700;
+            ">
+            <strong id="socialFollowersCount">0</strong>
+            <span style="display:block;font-size:11px">
+              Followers
+            </span>
+          </button>
 
-        <label for="socialCoverFile">
-          Cover Photo
-        </label>
-        <input id="socialCoverFile"
-          type="file"
-          accept="image/jpeg,image/png,image/webp">
+          <button type="button"
+            id="socialFollowingButton"
+            data-social-connection-list="following"
+            style="
+              border:0;
+              background:#f3f6fa;
+              border-radius:9px;
+              padding:10px 5px;
+              color:#123f69;
+              font-weight:700;
+            ">
+            <strong id="socialFollowingCount">0</strong>
+            <span style="display:block;font-size:11px">
+              Following
+            </span>
+          </button>
 
-        <img id="socialCoverPreview"
-          alt="Cover preview"
-          style="
-            display:none;
-            width:100%;
-            height:120px;
-            object-fit:cover;
-            border-radius:10px;
-            margin:8px 0;
-          ">
+        </div>
 
-        <input id="socialCoverPhoto"
-          type="url"
-          placeholder="Uploaded cover photo URL"
-          readonly>
-
-        <label for="socialProfileBio">About me</label>
-        <textarea id="socialProfileBio"
-          maxlength="500"
-          placeholder="Tell people about yourself"></textarea>
-
-        <label for="socialProfileLocation">Location</label>
-        <input id="socialProfileLocation"
-          maxlength="120"
-          placeholder="Your location">
-
-        <label for="socialProfileWebsite">Website</label>
-        <input id="socialProfileWebsite"
-          type="url"
-          maxlength="250"
-          placeholder="https://example.com">
-
-        <label for="socialProfilePrivacy">
-          Profile visibility
-        </label>
-        <select id="socialProfilePrivacy">
-          <option value="PUBLIC">Public</option>
-          <option value="PRIVATE">Private</option>
-        </select>
-
-        <button type="submit" class="action">
-          Save Profile
+        <button type="button"
+          class="action"
+          id="socialEditProfileBtn"
+          onclick="socialToggleProfileEditor()">
+          ✏️ Edit Profile
         </button>
 
-      </form>
+        <!-- PROFILE EDITOR -->
+        <form id="socialProfileForm" style="display:none">
 
-      <p id="socialProfileStatus"
+          <label for="socialProfileFile">Profile Photo</label>
+          <input id="socialProfileFile"
+            type="file"
+            accept="image/jpeg,image/png,image/webp">
+
+          <img id="socialProfilePreview"
+            alt="Profile preview"
+            style="
+              display:none;
+              width:100px;
+              height:100px;
+              object-fit:cover;
+              border-radius:50%;
+              margin:8px 0;
+            ">
+
+          <input id="socialProfilePhoto"
+            type="url"
+            placeholder="Uploaded profile photo URL"
+            readonly>
+
+          <label for="socialCoverFile">Cover Photo</label>
+          <input id="socialCoverFile"
+            type="file"
+            accept="image/jpeg,image/png,image/webp">
+
+          <img id="socialCoverPreview"
+            alt="Cover preview"
+            style="
+              display:none;
+              width:100%;
+              height:120px;
+              object-fit:cover;
+              border-radius:10px;
+              margin:8px 0;
+            ">
+
+          <input id="socialCoverPhoto"
+            type="url"
+            placeholder="Uploaded cover photo URL"
+            readonly>
+
+          <label for="socialProfileBio">About me</label>
+          <textarea id="socialProfileBio"
+            maxlength="500"
+            placeholder="Tell people about yourself"></textarea>
+
+          <label for="socialProfileLocation">Location</label>
+          <input id="socialProfileLocation"
+            maxlength="120"
+            placeholder="Your location">
+
+          <label for="socialProfileWebsite">Website</label>
+          <input id="socialProfileWebsite"
+            type="url"
+            maxlength="250"
+            placeholder="https://example.com">
+
+          <label for="socialProfilePrivacy">Profile visibility</label>
+          <select id="socialProfilePrivacy">
+            <option value="PUBLIC">Public</option>
+            <option value="PRIVATE">Private</option>
+          </select>
+
+          <button type="submit" class="action">
+            Save Profile
+          </button>
+
+        </form>
+
+        <p id="socialProfileStatus"
+          class="result"
+          aria-live="polite"></p>
+
+      </div>
+
+      <!-- MY PROFILE POSTS -->
+      <div style="
+        margin-top:15px;
+        padding:12px;
+        background:#fff;
+        color:#17243a;
+        border-radius:13px;
+      ">
+        <h3>My Posts</h3>
+        <div id="socialOwnProfilePosts"
+          aria-live="polite">
+          Your profile posts will appear here.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- OTHER MEMBER'S PUBLIC PROFILE -->
+    <div id="socialMemberProfileView"
+      style="display:none">
+
+      <button type="button"
+        class="back"
+        id="socialPublicProfileBack">
+        ← Back to Feed
+      </button>
+
+      <div style="position:relative;margin:12px 0 48px">
+
+        <div id="socialPublicProfileCover"
+          style="
+            height:180px;
+            background:#123f69;
+            background-size:cover;
+            background-position:center;
+            border:1px solid #d5ad45;
+            border-radius:13px;
+          ">
+        </div>
+
+        <img id="socialPublicProfileAvatar"
+          src=""
+          alt="Member profile photo"
+          style="
+            position:absolute;
+            left:18px;
+            bottom:-42px;
+            width:88px;
+            height:88px;
+            border-radius:50%;
+            object-fit:cover;
+            background:#fff;
+            border:4px solid #fff;
+          ">
+      </div>
+
+      <div style="
+        padding:13px;
+        background:#fff;
+        color:#17243a;
+        border-radius:13px;
+      ">
+
+        <h3 id="socialPublicProfileName">Member Profile</h3>
+
+        <p style="
+          color:#b18a2d;
+          font-size:12px;
+          font-weight:700;
+        ">WAKAÛNDŪ MEMBER</p>
+
+        <p id="socialPublicProfileBio"></p>
+        <p id="socialPublicProfileLocation"></p>
+        <p id="socialPublicProfileWebsite"></p>
+
+        <div id="socialPublicProfileConnectionStats"
+          style="
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:8px;
+            margin:14px 0;
+          ">
+
+          <button type="button"
+            data-social-public-connections="followers"
+            style="
+              border:0;
+              background:#f3f6fa;
+              border-radius:9px;
+              padding:10px 5px;
+              color:#123f69;
+              font-weight:700;
+            ">
+            <strong id="socialPublicFollowersCount">0</strong>
+            <span style="display:block;font-size:11px">
+              Followers
+            </span>
+          </button>
+
+          <button type="button"
+            data-social-public-connections="following"
+            style="
+              border:0;
+              background:#f3f6fa;
+              border-radius:9px;
+              padding:10px 5px;
+              color:#123f69;
+              font-weight:700;
+            ">
+            <strong id="socialPublicFollowingCount">0</strong>
+            <span style="display:block;font-size:11px">
+              Following
+            </span>
+          </button>
+
+        </div>
+
+        <button type="button"
+          class="action"
+          id="socialPublicFollowButton">
+          Follow Member
+        </button>
+
+        <p id="socialPublicProfileStatus"
+          class="result"
+          aria-live="polite"></p>
+
+      </div>
+
+      <div style="
+        margin-top:15px;
+        padding:12px;
+        background:#fff;
+        color:#17243a;
+        border-radius:13px;
+      ">
+        <h3>Member Posts</h3>
+        <div id="socialPublicProfilePosts"
+          aria-live="polite">
+        </div>
+      </div>
+
+    </div>
+
+    <!-- CONNECTION LIST -->
+    <div id="socialConnectionListView"
+      style="display:none">
+
+      <button type="button"
+        class="back"
+        id="socialConnectionListBack">
+        ← Back to Profile
+      </button>
+
+      <h3 id="socialConnectionListTitle">Connections</h3>
+
+      <div id="socialConnectionList"
+        aria-live="polite">
+      </div>
+
+      <p id="socialConnectionListStatus"
         class="result"
         aria-live="polite"></p>
 
     </div>
-  </div>
 
+  </div>
 
   <!-- STORIES: INDEPENDENT OF FEED LOADING -->
   <div id="socialStoriesSection" class="social-stories">
