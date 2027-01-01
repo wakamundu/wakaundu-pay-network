@@ -1926,10 +1926,10 @@ main > .panel {
   <h2>Create Your Account</h2>
 
   <form id="registrationForm">
-    <label>Full Name</label>
-    <input id="customerName" required placeholder="Enter full name">
-   
-    <label>Profile Photo</label>
+    <label for="customerName">Full Name</label>
+<input id="customerName" type="text" required placeholder="Enter full name">
+
+<label for="customerPhoto">Profile Photo</label>
 
 <div style="display:flex;align-items:center;gap:12px;margin:10px 0 16px;">
   <img
@@ -3025,7 +3025,7 @@ main > .panel {
               border-radius:50%;
               margin:8px 0;
             ">
-
+<label for="socialProfilePhoto">Uploaded Profile Photo URL</label>
           <input id="socialProfilePhoto"
             type="url"
             placeholder="Uploaded profile photo URL"
@@ -3046,7 +3046,7 @@ main > .panel {
               border-radius:10px;
               margin:8px 0;
             ">
-
+<label for="socialCoverPhoto">Uploaded Cover Photo URL</label>
           <input id="socialCoverPhoto"
             type="url"
             placeholder="Uploaded cover photo URL"
@@ -3279,7 +3279,7 @@ main > .panel {
         id="socialStoryFile"
         accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
         hidden>
-
+<label for="socialStoryCaption">Story Caption</label>
       <input type="text"
         id="socialStoryCaption"
         maxlength="300"
@@ -3313,7 +3313,7 @@ main > .panel {
     <h3>📰 Member Feed</h3>
 
     <form id="socialPostForm">
-
+<label for="socialPostText">Create a Post</label>
       <textarea id="socialPostText"
         maxlength="4000"
         placeholder="What's happening in your network?"
@@ -3337,12 +3337,12 @@ main > .panel {
     <h3>👥 Your Groups</h3>
 
     <form id="socialCreateGroupForm">
-
+<label for="socialGroupName">Group Name</label>
       <input id="socialGroupName"
         maxlength="80"
         placeholder="New group name"
         required>
-
+<label for="socialGroupDescription">Group Description</label>
       <textarea id="socialGroupDescription"
         maxlength="500"
         placeholder="Group description"></textarea>
@@ -3374,7 +3374,7 @@ main > .panel {
       </div>
 
       <form id="socialGroupMessageForm">
-
+<label for="socialGroupMessage">Your Group Message</label>
         <textarea id="socialGroupMessage"
           maxlength="4000"
           placeholder="Write a group message..."
@@ -3399,7 +3399,7 @@ main > .panel {
     <p>
       Upload a photo, video or voice recording.
     </p>
-
+<label for="socialMediaFile">Choose Photo, Video or Audio</label>
     <input id="socialMediaFile"
       type="file"
       accept="image/*,video/*,audio/*">
