@@ -6772,71 +6772,144 @@ async function socialPublishStory() {
   }
 }
 
+
 async function socialLoadStories() {
   const box = document.getElementById("socialStoriesList");
   if (!box) return;
 
-  box.textContent = "Loading stories...";
+  box.innerHTML = `
+    <div style="padding:14px;color:#102d61">
+      Loading Wakaûndū Stories...
+    </div>
+  `;
 
   try {
     const data = await apiRequest("/api/social/stories");
     const stories = data.stories || [];
 
     if (!stories.length) {
-      box.textContent = "No active stories yet. Be the first to share.";
+      box.innerHTML = `
+        <div style="
+          padding:15px;
+          color:#758196;
+          font-size:12px;
+          text-align:center;
+          min-width:100%;
+        ">
+          No active stories yet.
+          <br>Be the first to share a moment.
+        </div>
+      `;
       return;
     }
 
-    box.innerHTML = stories.map(story => `
-      <article class="social-story-card">
-        ${story.profile_photo_url
-  ? `<img
-      class="social-story-avatar"
-      src="${socialEscape(story.profile_photo_url)}"
-      alt="${socialEscape(story.full_name || "Wakaûndū Member")}"
-      loading="lazy"
-    >`
-  : `<div class="social-story-avatar">👤</div>`
-}
+    box.innerHTML = stories.map(story => {
+      const name = story.full_name || "Wakaûndū Member";
+      const photo = story.profile_photo_url || "";
 
-        <strong>
-          ${socialEscape(story.full_name || "Wakaûndū Member")}
-        </strong>
+      return `
+        <article style="
+          flex:0 0 94px;
+          min-width:94px;
+          display:flex;
+          flex-direction:column;
+          align-items:center;
+          gap:7px;
+          padding:9px 5px;
+          background:#fff;
+          border:1px solid #e0e6ef;
+          border-radius:14px;
+          text-align:center;
+        ">
 
-        <small>
-          ${socialEscape(story.caption || "View story")}
-        </small>
+          <button
+            type="button"
+            class="social-view-story"
+            data-media-id="${socialEscape(story.media_id)}"
+            data-category="${socialEscape(story.category)}"
+            data-media-url="${socialEscape(story.secure_url || "")}"
+            data-member-name="${socialEscape(name)}"
+            data-member-photo="${socialEscape(photo)}"
+            data-story-caption="${socialEscape(story.caption || "")}"
+            aria-label="View story by ${socialEscape(name)}"
+            style="
+              width:76px;
+              height:76px;
+              padding:3px;
+              border:3px solid #c69a36;
+              border-radius:50%;
+              background:linear-gradient(135deg,#102d61,#071b3d);
+              overflow:hidden;
+              cursor:pointer;
+            ">
 
-        <button
-          type="button"
-          class="action social-view-story"
-          data-media-id="${socialEscape(story.media_id)}"
-data-category="${socialEscape(story.category)}"
-data-media-url="${socialEscape(story.secure_url || "")}"
-data-member-name="${socialEscape(story.full_name || "Wakaûndū Member")}"
-data-member-photo="${socialEscape(story.profile_photo_url || "")}"
-data-story-caption="${socialEscape(story.caption || "")}">         View Story
-        </button>
-      </article>
-    `).join("");
+            ${
+              photo
+                ? `<img
+                    src="${socialEscape(photo)}"
+                    alt=""
+                    loading="lazy"
+                    style="
+                      width:100%;
+                      height:100%;
+                      border-radius:50%;
+                      object-fit:cover;
+                    ">`
+                : `<span style="
+                    display:grid;
+                    place-items:center;
+                    width:100%;
+                    height:100%;
+                    color:#f5c64b;
+                    font-size:25px;
+                    font-weight:900;
+                  ">W</span>`
+            }
 
-    
-box.querySelectorAll(".social-view-story").forEach(button => {
-  button.addEventListener("click", () => {
-    socialOpenStory(
-      button.dataset.mediaId,
-      button.dataset.category,
-      button.dataset.mediaUrl,
-      button.dataset.memberName,
-      button.dataset.memberPhoto,
-      button.dataset.storyCaption
-    );
-  });
-});
+          </button>
 
+          <strong style="
+            width:100%;
+            overflow:hidden;
+            text-overflow:ellipsis;
+            white-space:nowrap;
+            color:#102d61;
+            font-size:11px;
+          ">
+            ${socialEscape(name)}
+          </strong>
+
+          <small style="
+            width:100%;
+            overflow:hidden;
+            text-overflow:ellipsis;
+            white-space:nowrap;
+            color:#758196;
+            font-size:9px;
+          ">
+            ${socialEscape(story.caption || "View story")}
+          </small>
+
+        </article>
+      `;
+    }).join("");
+
+    box.querySelectorAll(".social-view-story").forEach(button => {
+      button.addEventListener("click", () => {
+        socialOpenStory(
+          button.dataset.mediaId,
+          button.dataset.category,
+          button.dataset.mediaUrl,
+          button.dataset.memberName,
+          button.dataset.memberPhoto,
+          button.dataset.storyCaption
+        );
+      });
+    });
 
   } catch (error) {
-    box.textContent = error.message || "Could not load stories.";
+    box.textContent =
+      error.message || "Could not load stories.";
   }
 }
 
