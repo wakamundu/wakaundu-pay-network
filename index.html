@@ -1222,6 +1222,88 @@ main > .panel {
   font-size:9px;
 }
 
+/* WAKAÛNDŪ STORIES — EMPTY STATES AND INTERACTION */
+
+.social-stories-empty {
+  width:100%;
+  min-height:76px;
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:15px 12px;
+  border:1px dashed #c69a36;
+  border-radius:14px;
+  background:#f4f7fc;
+  color:#102d61;
+  font-size:12px;
+  font-weight:700;
+  text-align:center;
+}
+
+.social-stories-empty span {
+  color:#64748b;
+  font-size:11px;
+  font-weight:400;
+}
+
+.social-story-card {
+  overflow:hidden;
+}
+
+.social-story-card .social-view-story {
+  width:68px;
+  height:68px;
+  min-width:68px;
+  padding:0;
+  margin:0 auto;
+  display:grid;
+  place-items:center;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  cursor:pointer;
+  box-shadow:none;
+}
+
+.social-story-card .social-view-story:focus-visible {
+  outline:3px solid #fff;
+  outline-offset:3px;
+}
+
+.social-story-card .social-story-avatar {
+  width:62px;
+  height:62px;
+  box-sizing:border-box;
+  border:3px solid #e0b94f;
+  border-radius:50%;
+  object-fit:cover;
+}
+
+.social-story-card .social-story-fallback {
+  display:grid;
+  place-items:center;
+  background:#c69a36;
+  color:#102d61;
+  font-size:24px;
+  font-weight:800;
+}
+
+.social-story-card strong,
+.social-story-card small {
+  display:block;
+  width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.social-story-card small {
+  max-width:100%;
+}
+
 /* COMPOSER AND FEED */
 #socialPostForm,
 #socialCreateGroupForm {
