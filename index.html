@@ -7182,93 +7182,210 @@ document.getElementById("socialProfileForm")?.addEventListener(
     }
   }
 );
+
 async function socialLoadFeed() {
   const box = document.getElementById("socialFeedList");
   if (!box) return;
 
-  box.textContent = "Loading member posts...";
+  box.innerHTML = `
+    <div style="
+      padding:20px;
+      text-align:center;
+      color:#102d61;
+      background:#fff;
+      border-radius:14px;
+    ">
+      Loading your Wakaûndū network...
+    </div>
+  `;
 
   try {
     const data = await apiRequest("/api/social/feed");
     const posts = data.posts || data.feed || [];
 
     if (!posts.length) {
-      box.textContent =
-        "No posts yet. Be the first to share something.";
+      box.innerHTML = `
+        <div style="
+          padding:25px 15px;
+          text-align:center;
+          background:#fff;
+          border:1px solid #e0e6ef;
+          border-radius:15px;
+        ">
+          <div style="font-size:32px">🌍</div>
+          <h3>Your network starts here</h3>
+          <p>Share an update and connect with other members.</p>
+        </div>
+      `;
       return;
     }
 
-    box.innerHTML = posts.map(post => `
-      <article style="
-        border:1px solid #c69a36;
-        border-radius:10px;
-        padding:12px;
-        margin:12px 0;
-        background:#fff;
-        color:#071b2e;
-      ">
+    box.innerHTML = posts.map(post => {
+      const name = post.full_name ||
+        post.member_name ||
+        "Wakaûndū Member";
 
-                <button
-          type="button"
-          class="action"
-          data-social-profile="${socialEscape(post.member_id)}"
-          style="
-            border:0;
-            background:transparent;
-            color:#123f69;
-            font-weight:700;
-            padding:4px 0;
-            text-align:left;
-          "
-        >
-          ${socialEscape(
-            post.full_name ||
-            post.member_name ||
-            "Wakaûndū Member"
-          )}
-        </button>
+      const photo = post.profile_photo_url ||
+        post.member_photo ||
+        "";
 
-        <p style="white-space:pre-wrap;margin:10px 0">
-          ${socialEscape(post.content || "")}
-        </p>
+      const avatar = photo
+        ? `<img
+            src="${socialEscape(photo)}"
+            alt=""
+            loading="lazy"
+            style="
+              width:46px;
+              height:46px;
+              min-width:46px;
+              border-radius:50%;
+              object-fit:cover;
+              border:2px solid #c69a36;
+            ">`
+        : `<div style="
+            width:46px;
+            height:46px;
+            min-width:46px;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            border-radius:50%;
+            background:#102d61;
+            color:#f5c64b;
+            border:2px solid #c69a36;
+            font-size:20px;
+            font-weight:800;
+          ">W</div>`;
 
-        <small>
-          ${socialEscape(post.created_at || "")}
-        </small>
-
-        <div style="
-          display:flex;
-          gap:8px;
-          flex-wrap:wrap;
-          margin-top:10px;
+      return `
+        <article style="
+          margin:13px 0;
+          padding:13px;
+          border:1px solid #e0e6ef;
+          border-radius:16px;
+          background:#fff;
+          color:#17243a;
+          box-shadow:0 4px 13px rgba(7,27,46,.07);
         ">
 
-          <button
-            type="button"
-            class="action"
-            data-social-react="${socialEscape(post.id)}">
-            👍 Like (${Number(post.reaction_count || 0)})
-          </button>
+          <div style="
+            display:flex;
+            align-items:center;
+            gap:10px;
+            min-width:0;
+          ">
 
-          <button
-            type="button"
-            class="action"
-            data-social-comment="${socialEscape(post.id)}">
-            💬 Comment (${Number(post.comment_count || 0)})
-          </button>
+            ${avatar}
 
-        </div>
+            <div style="flex:1;min-width:0">
 
-        <div
-          id="social-comments-${socialEscape(post.id)}"
-          style="margin-top:10px">
-          Loading comments...
-        </div>
+              <button
+                type="button"
+                data-social-profile="${socialEscape(post.member_id)}"
+                style="
+                  display:block;
+                  padding:0;
+                  border:0;
+                  background:none;
+                  color:#102d61;
+                  font-size:14px;
+                  font-weight:800;
+                  text-align:left;
+                ">
+                ${socialEscape(name)}
+              </button>
 
-      </article>
-    `).join("");
+              <div style="
+                margin-top:3px;
+                color:#758196;
+                font-size:10px;
+              ">
+                Wakaûndū Member · ${socialEscape(post.created_at || "")}
+              </div>
 
-    // Load comments belonging to each post.
+            </div>
+
+            <span style="
+              color:#c69a36;
+              font-size:19px;
+              font-weight:900;
+            ">⋯</span>
+
+          </div>
+
+          <div style="
+            margin:14px 0;
+            color:#17243a;
+            font-size:14px;
+            line-height:1.65;
+            white-space:pre-wrap;
+            overflow-wrap:anywhere;
+          ">${socialEscape(post.content || "")}</div>
+
+          <div style="
+            display:flex;
+            justify-content:space-between;
+            flex-wrap:wrap;
+            gap:8px;
+            padding:8px 0;
+            border-top:1px solid #edf0f5;
+            border-bottom:1px solid #edf0f5;
+            color:#758196;
+            font-size:11px;
+          ">
+            <span>👍 ${Number(post.reaction_count || 0)} reactions</span>
+            <span>💬 ${Number(post.comment_count || 0)} comments</span>
+          </div>
+
+          <div style="
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:8px;
+            margin-top:10px;
+          ">
+
+            <button
+              type="button"
+              class="action"
+              data-social-react="${socialEscape(post.id)}"
+              style="
+                background:#f0f4fa;
+                color:#102d61;
+                border:1px solid #dce4ef;
+              ">
+              👍 Like
+            </button>
+
+            <button
+              type="button"
+              class="action"
+              data-social-comment="${socialEscape(post.id)}"
+              style="
+                background:#f0f4fa;
+                color:#102d61;
+                border:1px solid #dce4ef;
+              ">
+              💬 Comment
+            </button>
+
+          </div>
+
+          <div
+            id="social-comments-${socialEscape(post.id)}"
+            style="
+              margin-top:12px;
+              padding:8px;
+              border-radius:10px;
+              background:#f7f9fc;
+            ">
+            <small>Loading comments...</small>
+          </div>
+
+        </article>
+      `;
+    }).join("");
+
+    // Preserve the existing comments API.
     for (const post of posts) {
       const commentsBox = document.getElementById(
         "social-comments-" + post.id
@@ -7288,21 +7405,28 @@ async function socialLoadFeed() {
         commentsBox.innerHTML = comments.length
           ? comments.map(comment => `
               <div style="
-                border-top:1px solid #ddd;
-                padding:7px 0;
+                padding:8px 0;
+                border-bottom:1px solid #e5eaf1;
               ">
-                <strong>
-                  ${socialEscape(
-                    comment.full_name || "Member"
-                  )}
+                <strong style="
+                  color:#102d61;
+                  font-size:12px;
+                ">
+                  ${socialEscape(comment.full_name || "Member")}
                 </strong>
 
-                <p style="white-space:pre-wrap;margin:4px 0">
+                <p style="
+                  margin:4px 0;
+                  color:#27364b;
+                  font-size:12px;
+                  white-space:pre-wrap;
+                  overflow-wrap:anywhere;
+                ">
                   ${socialEscape(comment.content || "")}
                 </p>
               </div>
             `).join("")
-          : "<small>No comments yet.</small>";
+          : `<small style="color:#758196">Be the first to comment.</small>`;
 
       } catch (commentError) {
         commentsBox.textContent =
@@ -7311,8 +7435,17 @@ async function socialLoadFeed() {
     }
 
   } catch (error) {
-    box.textContent =
-      error.message || "Could not load the member feed.";
+    box.innerHTML = `
+      <div style="
+        padding:16px;
+        background:#fff;
+        border:1px solid #e0e6ef;
+        border-radius:12px;
+        color:#a32626;
+      ">
+        ${socialEscape(error.message || "Could not load the member feed.")}
+      </div>
+    `;
   }
 }
 
