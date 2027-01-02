@@ -2456,7 +2456,7 @@ main > .panel {
 
   <p>
     Request a withdrawal from your Wakaûndū Pay account
-    using an available agent or supported mobile money channel.
+    to a supported destination.
   </p>
 
   <form
@@ -2466,7 +2466,7 @@ main > .panel {
   >
 
     <label for="withdrawDestination">
-      Agent or mobile money number
+      Recipient Mobile Money or Agent Number
     </label>
 
     <input
@@ -2474,11 +2474,11 @@ main > .panel {
       type="tel"
       required
       maxlength="30"
-      placeholder="Enter agent or mobile money number"
+      placeholder="Enter destination number"
     >
 
     <label for="withdrawAmount">
-      Amount (KSh)
+      Withdrawal Amount (KSh)
     </label>
 
     <input
@@ -2491,19 +2491,28 @@ main > .panel {
     >
 
     <p class="market-meta">
-      Confirm the destination and amount before submitting.
-      Your transaction PIN will be requested for verification.
+      Check the destination and amount carefully.
+      Submission creates a withdrawal request; it does
+      not confirm that funds have been sent.
     </p>
 
     <button class="action" type="submit">
-      Continue Withdrawal
+      Submit Withdrawal Request
     </button>
 
   </form>
 
-  <p class="result" role="status" aria-live="polite"></p>
+  <p
+    class="result"
+    role="status"
+    aria-live="polite"
+  ></p>
 
-  <button type="button" class="back" data-home>
+  <button
+    type="button"
+    class="back"
+    data-home
+  >
     Back to Dashboard
   </button>
 
@@ -2787,76 +2796,203 @@ main > .panel {
 
 <!-- PERSONAL AND LOCKED SAVINGS -->
 <section id="personal" class="panel">
+
   <h2>🏦 Personal & Locked Savings</h2>
 
+  <p>
+    Set money aside from your available balance.
+    Choose flexible personal savings or locked savings.
+  </p>
+
+  <!-- PERSONAL SAVINGS -->
   <div class="service-card">
+
     <h3>Personal Savings</h3>
-    <p>Move funds from your available balance into personal savings.</p>
 
-    <form data-transaction-form data-service="Personal Savings">
-      <label>Savings amount (KSh)</label>
-      <input required type="number" min="1" placeholder="Enter amount">
-      <button type="submit">Save Money</button>
+    <p>
+      Submit a request to move funds from your available
+      balance into personal savings.
+    </p>
+
+    <form
+      id="personalSavingsForm"
+      data-transaction-form
+      data-service="Personal Savings"
+    >
+
+      <label for="personalSavingsAmount">
+        Savings Amount (KSh)
+      </label>
+
+      <input
+        id="personalSavingsAmount"
+        type="number"
+        min="1"
+        step="1"
+        required
+        placeholder="Enter savings amount"
+      >
+
+      <button class="action" type="submit">
+        Save Money
+      </button>
+
     </form>
 
-    <p class="result"></p>
+    <p
+      class="result"
+      role="status"
+      aria-live="polite"
+    ></p>
+
   </div>
 
+  <!-- LOCKED SAVINGS -->
   <div class="service-card">
-    <h3>Locked Savings</h3>
-    <p>Move funds from your available balance into your locked savings balance.</p>
 
-    <form data-transaction-form data-service="Locked Savings">
-      <label>Amount to lock (KSh)</label>
-      <input required type="number" min="1" placeholder="Enter amount">
-      <button class="action" type="submit">Lock Savings</button>
+    <h3>Locked Savings</h3>
+
+    <p>
+      Submit a request to set aside funds for a chosen
+      savings period. Confirm the terms before proceeding.
+    </p>
+
+    <form
+      id="lockedSavingsForm"
+      data-transaction-form
+      data-service="Locked Savings"
+    >
+
+      <label for="lockedSavingsAmount">
+        Amount to Lock (KSh)
+      </label>
+
+      <input
+        id="lockedSavingsAmount"
+        type="number"
+        min="1"
+        step="1"
+        required
+        placeholder="Enter amount to lock"
+      >
+
+      <button class="action" type="submit">
+        Lock Savings
+      </button>
+
     </form>
 
-    <p class="result"></p>
+    <p
+      class="result"
+      role="status"
+      aria-live="polite"
+    ></p>
+
   </div>
 
-  <button type="button" data-home>Back to Home</button>
+  <button
+    type="button"
+    class="back"
+    data-home
+  >
+    Back to Dashboard
+  </button>
+
 </section>
+
+
 <!-- DEPOSITS AND WITHDRAWALS -->
 <section id="deposits" class="panel">
+
   <h2>💵 Deposits & Withdrawals</h2>
 
+  <p>
+    Submit a deposit request or continue to the withdrawal
+    service using your Wakaûndū Pay account.
+  </p>
+
   <div class="service-card">
+
     <h3>Deposit Funds</h3>
 
-    <form data-transaction-form data-service="Deposit">
-      <label>Deposit amount (KSh)</label>
-      <input required type="number" min="1"
-             placeholder="Enter deposit amount">
+    <form
+      id="depositForm"
+      data-transaction-form
+      data-service="Deposit"
+    >
 
-      <label>Deposit channel</label>
-      <select required>
-        <option value="">Select channel</option>
-        <option>M-Pesa</option>
-        <option>Bank Transfer</option>
-        <option>Agent</option>
-        <option>Other</option>
+      <label for="depositAmount">
+        Deposit Amount (KSh)
+      </label>
+
+      <input
+        id="depositAmount"
+        type="number"
+        min="1"
+        step="1"
+        required
+        placeholder="Enter deposit amount"
+      >
+
+      <label for="depositChannel">
+        Deposit Channel
+      </label>
+
+      <select id="depositChannel" required>
+        <option value="">Select deposit channel</option>
+        <option value="M-Pesa">M-Pesa</option>
+        <option value="Bank Transfer">Bank Transfer</option>
+        <option value="Agent">Agent</option>
+        <option value="Other">Other</option>
       </select>
-<button type="submit">
+
+      <button class="action" type="submit">
         Submit Deposit Request
       </button>
+
     </form>
 
-    <p class="result"></p>
+    <p
+      class="result"
+      role="status"
+      aria-live="polite"
+    ></p>
+
   </div>
 
   <div class="service-card">
+
     <h3>Withdraw Funds</h3>
-    <button type="button" data-open="withdraw">
+
+    <p>
+      Request withdrawal to an eligible mobile money
+      number or supported agent destination.
+    </p>
+
+    <button
+      type="button"
+      class="action"
+      data-open="withdraw"
+    >
       Go to Withdraw Money
     </button>
+
   </div>
 
   <small>
-    Submit Deposit Request. No external payment is received.
+    A deposit request is not proof of payment received.
+    Transactions remain subject to verification and
+    supported payment integrations.
   </small>
 
-  <button type="button" data-home>Back to Home</button>
+  <button
+    type="button"
+    class="back"
+    data-home
+  >
+    Back to Dashboard
+  </button>
+
 </section>
 
 <!-- ACCOUNT BALANCES AND STATEMENTS -->
@@ -2885,36 +3021,121 @@ main > .panel {
 
 <!-- GLOBAL TRANSFER -->
 <section id="global-transfer" class="panel">
+
   <h2>🌍 Wakaûndū Global Transfers</h2>
 
-  <form data-transaction-form data-service="Global Transfer">
-    <label>Recipient name</label>
-    <input required placeholder="Recipient name">
+  <p>
+    Submit an international transfer request to a recipient
+    in a supported destination country.
+  </p>
 
-    <label>Recipient phone number</label>
-    <input required type="tel" placeholder="International number">
+  <form
+    id="globalTransferForm"
+    data-transaction-form
+    data-service="Global Transfer"
+  >
 
-    <label>Destination country</label>
-    <select required>
-      <option value="">Select country</option>
-      <option>Kenya</option>
-      <option>Uganda</option>
-      <option>Tanzania</option>
-      <option>Rwanda</option>
-      <option>South Africa</option>
-      <option>United States</option>
-      <option>United Kingdom</option>
-      <option>Other</option>
+    <label for="globalRecipientName">
+      Recipient Full Name
+    </label>
+
+    <input
+      id="globalRecipientName"
+      type="text"
+      required
+      maxlength="120"
+      placeholder="Enter recipient's full name"
+    >
+
+    <label for="globalRecipientPhone">
+      Recipient International Phone Number
+    </label>
+
+    <input
+      id="globalRecipientPhone"
+      type="tel"
+      required
+      maxlength="30"
+      placeholder="Example: +256..."
+    >
+
+    <label for="globalDestinationCountry">
+      Destination Country
+    </label>
+
+    <select
+      id="globalDestinationCountry"
+      required
+    >
+      <option value="">Select destination country</option>
+      <option value="Kenya">Kenya</option>
+      <option value="Uganda">Uganda</option>
+      <option value="Tanzania">Tanzania</option>
+      <option value="Rwanda">Rwanda</option>
+      <option value="South Africa">South Africa</option>
+      <option value="United States">United States</option>
+      <option value="United Kingdom">United Kingdom</option>
+      <option value="Other">Other</option>
     </select>
 
-    <label>Amount (KSh)</label>
-    <input required type="number" min="1" placeholder="Amount">
-<button type="submit">Continue</button>
+    <label for="globalTransferAmount">
+      Transfer Amount (KSh)
+    </label>
+
+    <input
+      id="globalTransferAmount"
+      type="number"
+      min="1"
+      step="1"
+      required
+      placeholder="Enter transfer amount"
+    >
+
+    <label for="globalTransferPurpose">
+      Transfer Purpose
+    </label>
+
+    <select
+      id="globalTransferPurpose"
+      required
+    >
+      <option value="">Select transfer purpose</option>
+      <option value="Family Support">Family Support</option>
+      <option value="Business Payment">Business Payment</option>
+      <option value="Personal Transfer">Personal Transfer</option>
+      <option value="Other">Other</option>
+    </select>
+
+    <button
+      type="submit"
+      class="action"
+    >
+      Submit Global Transfer Request
+    </button>
+
   </form>
 
-  <p class="result"></p>
-  <small>Live international transfers require licensed partners.</small>
-  <button type="button" data-home>Back to Home</button>
+  <p
+    class="result"
+    role="status"
+    aria-live="polite"
+  ></p>
+
+  <small>
+    International transfers require licensed payment
+    partners, destination support, exchange-rate handling
+    and regulatory checks. Submitting this form does not
+    mean an international payment has been sent.
+  </small>
+
+  <button
+    type="button"
+    class="back"
+    data-home
+  >
+    Back to Dashboard
+  </button>
+
 </section>
 
 <!-- WAKauNduPay BANKING SERVICES -->
