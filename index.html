@@ -2435,122 +2435,354 @@ main > .panel {
 
   <button type="button" class="back" data-home>Back to Dashboard</button>
 </section>
+     <!-- MARKETPLACE RETURN NAVIGATION -->
+  <div id="marketplaceNavigation">
+    <button
+      type="button"
+      class="back"
+      data-home
+    >
+      Back to Dashboard
+    </button>
+  </div>
+
+</section>
 <!-- END WAKAÛNDŪ PAY MARKETPLACE -->
 
 <!-- WITHDRAW -->
 <section id="withdraw" class="panel">
+
   <h2>🏧 Withdraw Money</h2>
 
-  <form data-transaction-form data-service="Withdrawal">
-    <label>Agent or mobile money number</label>
-    <input required placeholder="Enter number">
+  <p>
+    Request a withdrawal from your Wakaûndū Pay account
+    using an available agent or supported mobile money channel.
+  </p>
 
-    <label>Amount (KSh)</label>
-    <input required type="number" min="1" placeholder="Amount">
+  <form
+    id="withdrawForm"
+    data-transaction-form
+    data-service="Withdrawal"
+  >
 
-    <button class="action" type="submit">Continue</button>
+    <label for="withdrawDestination">
+      Agent or mobile money number
+    </label>
+
+    <input
+      id="withdrawDestination"
+      type="tel"
+      required
+      maxlength="30"
+      placeholder="Enter agent or mobile money number"
+    >
+
+    <label for="withdrawAmount">
+      Amount (KSh)
+    </label>
+
+    <input
+      id="withdrawAmount"
+      type="number"
+      min="1"
+      step="1"
+      required
+      placeholder="Enter withdrawal amount"
+    >
+
+    <p class="market-meta">
+      Confirm the destination and amount before submitting.
+      Your transaction PIN will be requested for verification.
+    </p>
+
+    <button class="action" type="submit">
+      Continue Withdrawal
+    </button>
+
   </form>
 
-  <p class="result"></p>
-  <button type="button" data-home>Back to Home</button>
+  <p class="result" role="status" aria-live="polite"></p>
+
+  <button type="button" class="back" data-home>
+    Back to Dashboard
+  </button>
+
 </section>
 
 <!-- WAKAU NDU PAY — CHAMA SERVICE -->
 <section id="chama" class="panel">
-  <h2>👥 Wakaûndū Chama</h2>
-  <p>Register a group, apply for membership and manage group contributions.</p>
 
+  <h2>👥 Wakaûndū Chama</h2>
+  <p>
+    Register and manage your Chama, apply for membership,
+    review group members and manage contribution records.
+  </p>
+
+  <!-- CHAMA MAIN MENU -->
   <div id="chamaMainMenu" class="chama-view">
+
     <h3>Registered Chama Groups</h3>
-    <div id="registeredChamaList">
+
+    <div id="registeredChamaList" aria-live="polite">
       <p>Loading Chama groups...</p>
     </div>
-    <button type="button" class="action" data-chama-view="register">+ Register a Chama</button>
-    <button type="button" class="back" data-home>Back to Home</button>
+
+    <button
+      type="button"
+      class="action"
+      data-chama-view="register"
+    >
+      + Register a Chama
+    </button>
+
+    <button type="button" class="back" data-home>
+      Back to Dashboard
+    </button>
+
   </div>
 
+  <!-- CHAMA REGISTRATION -->
   <div id="chamaRegisterView" class="chama-view" hidden>
+
     <h3>Register a Chama</h3>
-    <p>The logged-in WakaunduPay member becomes the group chairperson.</p>
+
+    <p>
+      The logged-in Wakaûndū Pay member becomes the
+      group's chairperson.
+    </p>
 
     <form id="chamaRegistrationForm">
-      <label>Chama Group Name</label>
-      <input id="chamaName" required maxlength="100" placeholder="Enter group name">
 
-      <label>Group Purpose</label>
-      <textarea id="chamaPurpose" required placeholder="Explain the purpose of this group"></textarea>
+      <label for="chamaName">Chama Group Name</label>
+      <input
+        id="chamaName"
+        type="text"
+        required
+        maxlength="100"
+        placeholder="Enter group name"
+      >
 
-      <button class="action" type="submit">Register Chama</button>
+      <label for="chamaPurpose">Group Purpose</label>
+      <textarea
+        id="chamaPurpose"
+        required
+        maxlength="1000"
+        placeholder="Explain the purpose of this group"
+      ></textarea>
+
+      <button class="action" type="submit">
+        Register Chama
+      </button>
+
     </form>
 
-    <p id="chamaRegistrationMessage" class="result" aria-live="polite"></p>
+    <p
+      id="chamaRegistrationMessage"
+      class="result"
+      role="status"
+      aria-live="polite"
+    ></p>
 
+    <!-- REGISTRATION CERTIFICATE -->
     <div id="chamaCertificate" hidden>
+
       <h3>Chama Registration Certificate</h3>
-      <p>Chama: <strong id="certChamaName"></strong></p>
-      <p>Chairperson: <strong id="certChairperson"></strong></p>
-      <p>Certificate No: <strong id="certNumber"></strong></p>
-      <p>Certificate Code: <strong id="certCode"></strong></p>
-      <p>Issue Date: <strong id="certDate"></strong></p>
-      <button type="button" class="action" id="certificatePrint">Print Certificate</button>
+
+      <p>
+        Chama:
+        <strong id="certChamaName"></strong>
+      </p>
+
+      <p>
+        Chairperson:
+        <strong id="certChairperson"></strong>
+      </p>
+
+      <p>
+        Certificate No:
+        <strong id="certNumber"></strong>
+      </p>
+
+      <p>
+        Certificate Code:
+        <strong id="certCode"></strong>
+      </p>
+
+      <p>
+        Issue Date:
+        <strong id="certDate"></strong>
+      </p>
+
+      <button
+        type="button"
+        class="action"
+        id="certificatePrint"
+      >
+        Print Certificate
+      </button>
+
     </div>
 
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
+    <button
+      type="button"
+      class="back"
+      data-chama-home
+    >
+      Back to Chama List
+    </button>
+
   </div>
 
+  <!-- SELECTED CHAMA ACCESS -->
   <div id="chamaAccessView" class="chama-view" hidden>
+
     <h3 id="selectedChamaName">Chama Group</h3>
-    <p id="chamaAccessStatus">Use your logged-in WakaunduPay account to access this group.</p>
-    <button type="button" class="action" id="chamaNewMemberButton">Apply to Join This Chama</button>
-    <button type="button" class="action" id="chamaOpenDashboardButton">Open My Chama Dashboard</button>
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
+
+    <p id="chamaAccessStatus" aria-live="polite">
+      Use your logged-in Wakaûndū Pay account to access this group.
+    </p>
+
+    <button
+      type="button"
+      class="action"
+      id="chamaNewMemberButton"
+    >
+      Apply to Join This Chama
+    </button>
+
+    <button
+      type="button"
+      class="action"
+      id="chamaOpenDashboardButton"
+    >
+      Open My Chama Dashboard
+    </button>
+
+    <button
+      type="button"
+      class="back"
+      data-chama-home
+    >
+      Back to Chama List
+    </button>
+
   </div>
 
+  <!-- MEMBERSHIP APPLICATION -->
   <div id="chamaMemberView" class="chama-view" hidden>
+
     <h3>Chama Membership Application</h3>
+
     <p id="memberSelectedGroup"></p>
-    <p>Your existing WakaunduPay account will identify you. No second Chama account or PIN is needed.</p>
+
+    <p>
+      Your existing Wakaûndū Pay account identifies you.
+      No second Chama account or PIN is required.
+    </p>
 
     <form id="chamaMemberForm">
-      <input id="memberChamaName" type="hidden">
-      <button class="action" type="submit">Submit Membership Request</button>
+
+      <input
+        id="memberChamaName"
+        type="hidden"
+      >
+
+      <button class="action" type="submit">
+        Submit Membership Request
+      </button>
+
     </form>
 
-    <p id="chamaMemberMessage" class="result" aria-live="polite"></p>
-    <button type="button" class="back" data-chama-home>Back to Chama List</button>
+    <p
+      id="chamaMemberMessage"
+      class="result"
+      role="status"
+      aria-live="polite"
+    ></p>
+
+    <button
+      type="button"
+      class="back"
+      data-chama-home
+    >
+      Back to Chama List
+    </button>
+
   </div>
 
+  <!-- CHAMA MANAGEMENT DASHBOARD -->
   <div id="chamaDashboardView" class="chama-view" hidden>
+
     <h3 id="chamaDashboardName">Chama Dashboard</h3>
+
     <p id="chamaLoggedInMember"></p>
 
+    <!-- MEMBERS AND MEMBERSHIP REQUESTS -->
     <h3>Group Members & Membership Requests</h3>
-    <div id="chamaGroupMembers">
+
+    <div id="chamaGroupMembers" aria-live="polite">
       <p>Loading members...</p>
     </div>
 
+    <!-- CONTRIBUTION RECORDING -->
     <h3>Record a Contribution</h3>
+
     <form id="chamaContributionForm">
-      <label>Approved Member</label>
-      <select id="contributionMember" required>
+
+      <label for="contributionMember">
+        Approved Member
+      </label>
+
+      <select
+        id="contributionMember"
+        required
+      >
         <option value="">Select member</option>
       </select>
 
-   <label>Contribution Amount (KSh)</label>
-      <input id="contributionAmount" type="number" min="1" step="1" required>
+      <label for="contributionAmount">
+        Contribution Amount (KSh)
+      </label>
 
-      <button type="submit">Submit Contribution</button>
+      <input
+        id="contributionAmount"
+        type="number"
+        min="1"
+        step="1"
+        required
+        placeholder="Enter contribution amount"
+      >
+
+      <button class="action" type="submit">
+        Submit Contribution
+      </button>
+
     </form>
 
-    <p id="chamaContributionMessage" class="result" aria-live="polite"></p>
+    <p
+      id="chamaContributionMessage"
+      class="result"
+      role="status"
+      aria-live="polite"
+    ></p>
 
+    <!-- CONTRIBUTION HISTORY -->
     <h3>Contribution History</h3>
-    <div id="chamaContributionHistory">
+
+    <div id="chamaContributionHistory" aria-live="polite">
       <p>No contributions loaded.</p>
     </div>
 
-    <button type="button" class="back" id="chamaLogoutButton">Back to Chama List</button>
+    <button
+      type="button"
+      class="back"
+      id="chamaLogoutButton"
+    >
+      Back to Chama List
+    </button>
+
   </div>
+
 </section>
 
 <!-- PERSONAL AND LOCKED SAVINGS -->
