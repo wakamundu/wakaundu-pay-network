@@ -3372,9 +3372,85 @@ main > .panel {
 
 <!-- TRANSACTION HISTORY -->
 <section id="history" class="panel">
-  <h2>📋 Transaction History</h2>
-  <div id="transactionList"> No server-recorded transactions yet..</div>
-  <button type="button"data-home>Back to Home</button>
+
+  <h2>📋 Wakaûndū Transaction History</h2>
+
+  <p>
+    Review financial transactions recorded against
+    your authenticated Wakaûndū Pay account.
+  </p>
+
+  <!-- TRANSACTION HISTORY INFORMATION -->
+  <div class="service-card">
+
+    <h3>Account Activity</h3>
+
+    <p>
+      Your transaction records can include deposits,
+      withdrawals, savings requests, transfers and
+      other supported financial services.
+    </p>
+
+    <p>
+      Each available record may show its transaction
+      reference, amount, date, sender, recipient and
+      processing status.
+    </p>
+
+  </div>
+
+  <!-- TRANSACTION STATUS INFORMATION -->
+  <div class="service-card">
+
+    <h3>Transaction Status</h3>
+
+    <p>
+      <strong>PENDING:</strong>
+      Request recorded and awaiting processing or verification.
+    </p>
+
+    <p>
+      <strong>COMPLETED:</strong>
+      Transaction confirmed as completed by the system.
+    </p>
+
+    <p>
+      <strong>FAILED:</strong>
+      Transaction processing was unsuccessful.
+    </p>
+
+  </div>
+
+  <!-- SERVER-RECORDED TRANSACTIONS -->
+  <div class="service-card">
+
+    <h3>My Recorded Transactions</h3>
+
+    <p>
+      Only records returned by the authenticated
+      Wakaûndū Pay server are displayed below.
+    </p>
+
+    <div
+      id="transactionList"
+      aria-live="polite"
+      aria-atomic="false"
+    >
+      <p>
+        Log in to view your verified transaction history.
+      </p>
+    </div>
+
+  </div>
+
+  <button
+    type="button"
+    class="back"
+    data-home
+  >
+    Back to Dashboard
+  </button>
+
 </section>
 
 <!-- WAKAÛNDŪ PAY — INTEGRATED CUSTOMER CARE -->
