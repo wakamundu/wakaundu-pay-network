@@ -726,52 +726,61 @@ main {
   box-shadow: 0 0 12px rgba(243,198,78,.2);
 }
 
-/* COMPACT MEMBER HOME */
+/* =====================================================
+   WAKAÛNDŪ MEMBER DASHBOARD — NAVY & GOLD DESIGN
+   CONNECT. CREATE. TRADE. EARN. GROW.
+   ===================================================== */
+
 #memberDashboardContent {
-  color: #fff;
   width: 100%;
-  max-width: 850px;
+  max-width: 1000px;
   margin: 0 auto;
+  padding: 12px 10px 30px !important;
+  color: #fff;
 }
 
 #memberDashboardContent .wp-welcome {
-  padding: 9px 11px;
-  margin: 4px 0 8px;
-  border: 1px solid #c69a36;
-  border-radius: 12px;
-  background: linear-gradient(135deg,#123f69,#071b2e);
+  position: relative;
+  overflow: hidden;
+  padding: 22px 18px;
+  margin: 5px 0 14px;
+  border: 1px solid rgba(243,198,78,.75);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 90% 10%, rgba(243,198,78,.2), transparent 35%),
+    linear-gradient(135deg,#164b78,#071b2e 75%);
+  box-shadow: 0 10px 28px rgba(0,0,0,.25);
 }
 
 #memberDashboardContent .wp-eyebrow {
   color: #f3c64e;
   font-size: 10px;
-  font-weight: bold;
-  letter-spacing: 1px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
 }
 
 #memberDashboardContent .wp-welcome h2 {
-  color: white;
-  font-size: 15px;
-  margin: 3px 0;
+  margin: 9px 0 5px;
+  color: #fff;
+  font-size: clamp(19px,4vw,26px);
+  font-weight: 900;
+  line-height: 1.2;
 }
 
 #memberDashboardContent .wp-welcome p {
-  display: block;
-  margin: 4px 0 0;
+  margin: 8px 0 0;
   color: #f3c64e;
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: .7px;
+  letter-spacing: 1px;
+  line-height: 1.6;
 }
 
-#memberDashboardContent .wp-section-title {
-  display: none;
-}
 #memberDashboardContent .wp-balance-grid {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 8px;
-  margin: 8px 0 12px;
+  gap: 10px;
+  margin: 12px 0 18px;
 }
 
 #memberDashboardContent .wp-balance-card {
@@ -779,91 +788,62 @@ main {
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  min-height: 76px;
-  padding: 11px 10px;
-  border: 1px solid #c69a36;
-  border-radius: 12px;
+  min-height: 94px;
+  padding: 14px;
+  border: 1px solid rgba(243,198,78,.65);
+  border-radius: 15px;
   background: linear-gradient(145deg,#123f69,#071b2e);
-  text-align: left;
-  box-shadow: 0 3px 9px rgba(0,0,0,.14);
+  box-shadow: 0 6px 18px rgba(0,0,0,.2);
 }
 
 #memberDashboardContent .wp-balance-card small {
   color: #f3c64e;
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: .45px;
-  line-height: 1.4;
+  letter-spacing: .7px;
+  line-height: 1.5;
 }
 
 #memberDashboardContent .wp-balance-card h3 {
+  margin: 9px 0 0;
   color: #fff;
-  font-size: 17px;
-  font-weight: 800;
+  font-size: clamp(16px,4vw,22px);
+  font-weight: 900;
   line-height: 1.25;
-  letter-spacing: .2px;
   font-variant-numeric: tabular-nums;
-  margin: 7px 0 0;
   overflow-wrap: anywhere;
 }
 
-#memberDashboardContent .wp-service-grid {
-  display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 7px;
-  margin: 0;
-}
-
-#memberDashboardContent .wp-service-grid button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 0;
-  min-height: 66px;
-  margin: 0;
-  padding: 7px 3px;
-  border: 1px solid #b98e35;
-  border-radius: 11px;
-  background: linear-gradient(145deg,#123f69,#071b2e);
-  color: white;
-  font-size: 11px;
-  font-weight: bold;
-  line-height: 1.25;
-  text-align: center;
-  box-shadow: 0 3px 9px rgba(0,0,0,.2);
-}
-
-#memberDashboardContent .wp-service-grid button:active {
-  transform: scale(.97);
-  background: #c69a36;
-  color: #071b2e;
-}
-/* THREE MAIN WAKAÛNDŪ DASHBOARD ENTRY POINTS */
 #memberDashboardContent .wp-entry-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 12px;
   margin-top: 10px;
 }
 
 #memberDashboardContent .wp-entry-card {
   overflow: hidden;
-  border: 1px solid #c69a36;
-  border-radius: 13px;
-  background: linear-gradient(135deg,#123f69,#071b2e);
-  box-shadow: 0 3px 10px rgba(0,0,0,.16);
+  border: 1px solid rgba(243,198,78,.75);
+  border-radius: 16px;
+  background: linear-gradient(145deg,#123f69,#071b2e);
+  box-shadow: 0 7px 20px rgba(0,0,0,.2);
+  transition: border-color .2s, transform .2s;
+}
+
+#memberDashboardContent .wp-entry-card[open] {
+  border-color: #f3c64e;
 }
 
 #memberDashboardContent .wp-entry-card summary {
   display: grid;
-  grid-template-columns: 42px minmax(0,1fr) 22px;
+  grid-template-columns: 48px minmax(0,1fr) 24px;
   align-items: center;
-  column-gap: 10px;
-  padding: 13px 12px;
+  column-gap: 12px;
+  min-height: 78px;
+  padding: 14px;
   cursor: pointer;
   list-style: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #memberDashboardContent .wp-entry-card summary::-webkit-details-marker {
@@ -875,33 +855,38 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: rgba(198,154,54,.16);
-  font-size: 23px;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(243,198,78,.5);
+  border-radius: 14px;
+  background: rgba(243,198,78,.13);
+  font-size: 25px;
 }
 
 #memberDashboardContent .wp-entry-name {
   color: #f3c64e;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: .4px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: .5px;
+  line-height: 1.3;
 }
 
 #memberDashboardContent .wp-entry-card summary small {
   grid-column: 2;
+  margin-top: 4px;
   color: #e3eaf0;
-  font-size: 10px;
-  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 #memberDashboardContent .wp-entry-arrow {
   grid-column: 3;
   grid-row: 1 / span 2;
   color: #f3c64e;
-  font-size: 21px;
+  font-size: 23px;
+  font-weight: 400;
   text-align: center;
+  transition: transform .2s;
 }
 
 #memberDashboardContent .wp-entry-card[open] .wp-entry-arrow {
@@ -911,66 +896,109 @@ main {
 #memberDashboardContent .wp-entry-services {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 7px;
-  padding: 10px;
+  gap: 9px;
+  padding: 13px;
   border-top: 1px solid rgba(198,154,54,.45);
-  background: #f5f7fa;
+  background: #f3f6fa;
 }
 
 #memberDashboardContent .wp-entry-services button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   min-width: 0;
-  min-height: 58px;
+  min-height: 76px;
   margin: 0;
-  padding: 7px 3px;
-  border: 1px solid #c69a36;
-  border-radius: 9px;
+  padding: 9px 5px;
+  border: 1px solid #d2ad56;
+  border-radius: 12px;
   background: #fff;
   color: #102c49;
-  font-size: 10px;
+  font-size: 21px;
+  line-height: 1.2;
   font-weight: 700;
+  box-shadow: 0 3px 9px rgba(7,27,46,.08);
+  transition: background .15s, transform .15s;
 }
 
 #memberDashboardContent .wp-entry-services button span {
   display: block;
-  margin-top: 4px;
+  color: #173b5d;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 #memberDashboardContent .wp-entry-services button:active {
   background: #f3c64e;
+  transform: scale(.97);
 }
 
-@media(max-width:380px) {
-  #memberDashboardContent .wp-entry-services {
-    gap: 5px;
-    padding: 7px;
-  }
+#memberDashboardContent .wp-entry-services button:focus-visible,
+#memberDashboardContent .wp-entry-card summary:focus-visible {
+  outline: 3px solid #f3c64e;
+  outline-offset: 3px;
 }
+
 #memberDashboardContent #message {
-  margin: 8px 0 0;
+  min-height: 18px;
+  margin: 12px 2px 0;
+  color: #f3c64e;
   font-size: 12px;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
-@media(max-width: 380px) {
-  #member-login,
-  #register,
-  #forgot-pin {
-    padding: 14px 10px;
-  }
-
+@media (min-width: 700px) {
   #memberDashboardContent {
-    padding: 6px 5px 14px !important;
+    padding: 18px 16px 35px !important;
   }
 
-  #memberDashboardContent .wp-service-grid {
-    gap: 5px;
+  #memberDashboardContent .wp-entry-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: start;
   }
 
-  #memberDashboardContent .wp-service-grid button {
-    min-height: 60px;
-    font-size: 10px;
+  #memberDashboardContent .wp-entry-card:first-child {
+    grid-column: 1 / -1;
   }
-   }
+
+  #memberDashboardContent .wp-entry-services {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  #memberDashboardContent {
+    padding: 8px 5px 22px !important;
+  }
+
+  #memberDashboardContent .wp-welcome {
+    padding: 17px 13px;
+  }
+
+  #memberDashboardContent .wp-entry-card summary {
+    grid-template-columns: 42px minmax(0,1fr) 20px;
+    column-gap: 9px;
+    padding: 12px 10px;
+  }
+
+  #memberDashboardContent .wp-entry-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 22px;
+  }
+
+  #memberDashboardContent .wp-entry-services {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 7px;
+    padding: 9px;
+  }
+}
    /* PANEL VISIBILITY */
 main > .panel {
   display: none;
@@ -1831,10 +1859,8 @@ main > .panel {
 
   <details class="wp-entry-card">
     <summary>
-      <span class="wp-entry-icon">🌐</span>
-      <span class="wp-entry-name">CONNECT WITH PEOPLE</span>
-      <small>Social network and communication</small>
-      <span class="wp-entry-arrow">＋</span>
+      <span class="wp-entry-name">CONNECT & INTERACT</span>
+<small>Social networking, conversations, groups and live experiences</small>
     </summary>
 
     <div class="wp-entry-services">
