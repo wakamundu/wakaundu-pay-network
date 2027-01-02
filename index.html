@@ -2406,15 +2406,31 @@ main > .panel {
     <div id="marketRequests">
       <p>Loading service requests...</p>
     </div>
-  </div>
-
+  </div> 
   <!-- MY PURCHASES AND WORK ORDERS -->
   <div id="marketOrders" class="market-view" hidden>
+
     <h3>My Purchases and Work Orders</h3>
-    <button type="button" class="action" id="marketRefreshOrders">Refresh Orders</button>
-    <div id="marketOrderList">
-      <p>Your orders will appear here.</p>
+
+    <p class="market-meta">
+      Track products you have ordered and services you have requested.
+      Review order progress and refresh to check for updates.
+    </p>
+
+    <div class="market-order-actions">
+      <button
+        type="button"
+        class="action"
+        id="marketRefreshOrders"
+      >
+        Refresh Orders
+      </button>
     </div>
+
+    <div id="marketOrderList" aria-live="polite">
+      <p>Your purchases and work orders will appear here.</p>
+    </div>
+
   </div>
 
   <button type="button" class="back" data-home>Back to Dashboard</button>
