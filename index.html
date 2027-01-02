@@ -2167,49 +2167,119 @@ main > .panel {
     </div>
   </div>
 
+  
   <!-- CREATE PRODUCT OR WORKMANSHIP LISTING -->
   <div id="marketSell" class="market-view" hidden>
     <h3>Sell a Product or Advertise Your Skills</h3>
 
+    <p class="market-meta">
+      Publish goods you have available or advertise services and
+      workmanship you can provide to other Wakaûndū members.
+    </p>
+
     <form id="marketListingForm">
-      <label>What are you offering?</label>
-      <select name="listingType" required>
+
+      <label for="marketListingType">
+        What are you offering?
+      </label>
+      <select
+        id="marketListingType"
+        name="listingType"
+        required
+      >
         <option value="PRODUCT">Product / Goods</option>
         <option value="WORKMANSHIP">Workmanship / Skills</option>
       </select>
 
-      <label>Title</label>
-      <input name="title" required maxlength="120"
-             placeholder="Example: Shoes, furniture, plumbing services">
+      <label for="marketListingTitle">
+        Product or service title
+      </label>
+      <input
+        id="marketListingTitle"
+        name="title"
+        type="text"
+        required
+        maxlength="120"
+        placeholder="Example: Shoes, furniture, plumbing services"
+      >
 
-      <label>Description</label>
-      <textarea name="description" required maxlength="2000"
-                placeholder="Describe your product or service"></textarea>
+      <label for="marketListingDescription">
+        Description
+      </label>
+      <textarea
+        id="marketListingDescription"
+        name="description"
+        required
+        maxlength="2000"
+        placeholder="Describe your product, its condition or the service you offer"
+      ></textarea>
 
-      <label>Category</label>
-      <input name="category" required maxlength="80"
-             placeholder="Example: Electronics, Construction, Tailoring">
+      <label for="marketListingCategory">
+        Category
+      </label>
+      <input
+        id="marketListingCategory"
+        name="category"
+        type="text"
+        required
+        maxlength="80"
+        placeholder="Example: Electronics, Construction, Tailoring"
+      >
 
-      <label>Price (KSh)</label>
-      <input name="price" type="number" min="0" step="0.01"
-             placeholder="Enter price, or leave blank if negotiable">
-<label>Available stock quantity (products)</label>
-<input name="stockQuantity" type="number"
-       min="1" max="1000000" step="1" value="1">
-<p class="market-meta">
-  Enter how many items you currently have available.
-</p>
-      <label>Location</label>
-      <input name="location" required maxlength="160"
-             placeholder="Town, area or county">
+      <label for="marketListingPrice">
+        Price (KSh)
+      </label>
+      <input
+        id="marketListingPrice"
+        name="price"
+        type="number"
+        min="0"
+        step="0.01"
+        placeholder="Enter price, or leave blank if negotiable"
+      >
 
-      <button class="action" type="submit">Publish Listing</button>
+      <label for="marketListingStock">
+        Available stock quantity (products)
+      </label>
+      <input
+        id="marketListingStock"
+        name="stockQuantity"
+        type="number"
+        min="1"
+        max="1000000"
+        step="1"
+        value="1"
+      >
+
+      <p class="market-meta">
+        For products, enter the number of items currently available.
+        For workmanship, enter 1 as the default listing quantity.
+      </p>
+
+      <label for="marketListingLocation">
+        Location
+      </label>
+      <input
+        id="marketListingLocation"
+        name="location"
+        type="text"
+        required
+        maxlength="160"
+        placeholder="Town, area or county"
+      >
+
+      <button class="action" type="submit">
+        Publish Listing
+      </button>
+
     </form>
 
-    
     <div id="marketMyListings">
+      <h3>My Published Listings</h3>
       <p>Your listings will appear here.</p>
     </div>
+
+  </div>
 
         <!-- SELLER PAYMENT METHODS -->
     <div id="marketSellerPaymentSection">
