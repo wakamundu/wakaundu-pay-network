@@ -2211,49 +2211,94 @@ main > .panel {
       <p>Your listings will appear here.</p>
     </div>
 
-    <!-- SELLER PAYMENT METHODS -->
-    <h3>My Payment Methods</h3>
-    <p class="market-meta">
-      Add the payment details buyers should use after you approve an order.
-      Never enter your M-PESA PIN or OTP.
-    </p>
+        <!-- SELLER PAYMENT METHODS -->
+    <div id="marketSellerPaymentSection">
+      <h3>My Payment Methods</h3>
 
-    <form id="marketPaymentMethodForm">
-      <label>Payment method</label>
-      <select name="methodType" required>
-        <option value="MPESA_PERSONAL">M-PESA Personal Number</option>
-        <option value="MPESA_TILL">M-PESA Till</option>
-        <option value="MPESA_PAYBILL">M-PESA Paybill</option>
-        <option value="BANK_TRANSFER">Bank Transfer</option>
-        <option value="CASH_ON_DELIVERY">Cash on Delivery</option>
-        <option value="CASH_ON_COLLECTION">Cash on Collection</option>
-        <option value="OTHER">Other</option>
-      </select>
+      <p class="market-meta">
+        Add the payment details buyers should use after you approve an order.
+        Never enter your M-PESA PIN, password or OTP.
+      </p>
 
-      <label>Display name</label>
-      <input name="displayName" required maxlength="120"
-             placeholder="Example: My M-PESA Till">
+      <form id="marketPaymentMethodForm">
 
-      <label>Account name (optional)</label>
-      <input name="accountName" maxlength="120">
+        <label for="marketPaymentMethodType">
+          Payment method
+        </label>
+        <select
+          id="marketPaymentMethodType"
+          name="methodType"
+          required
+        >
+          <option value="">Select payment method</option>
+          <option value="MPESA_PERSONAL">M-PESA Personal Number</option>
+          <option value="MPESA_TILL">M-PESA Till</option>
+          <option value="MPESA_PAYBILL">M-PESA Paybill</option>
+          <option value="BANK_TRANSFER">Bank Transfer</option>
+          <option value="CASH_ON_DELIVERY">Cash on Delivery</option>
+          <option value="CASH_ON_COLLECTION">Cash on Collection</option>
+          <option value="OTHER">Other</option>
+        </select>
 
-      <label>Account number / Till / Paybill</label>
-      <input name="accountNumber" maxlength="120"
-             placeholder="Not required for cash payments">
+        <label for="marketPaymentDisplayName">
+          Payment display name
+        </label>
+        <input
+          id="marketPaymentDisplayName"
+          name="displayName"
+          type="text"
+          required
+          maxlength="120"
+          placeholder="Example: My M-PESA Till"
+        >
 
-      <label>Payment instructions (optional)</label>
-      <textarea name="instructions" maxlength="1000"
-                placeholder="Explain how the buyer should pay"></textarea>
+        <label for="marketPaymentAccountName">
+          Account name
+        </label>
+        <input
+          id="marketPaymentAccountName"
+          name="accountName"
+          type="text"
+          maxlength="120"
+          placeholder="Name registered to this account"
+        >
 
-      <button class="action" type="submit">
-        Save Payment Method
-      </button>
-    </form>
+        <label for="marketPaymentAccountNumber">
+          Account number / Till / Paybill
+        </label>
+        <input
+          id="marketPaymentAccountNumber"
+          name="accountNumber"
+          type="text"
+          maxlength="120"
+          placeholder="Not required for cash payments"
+        >
 
-    <div id="marketPaymentMethods">
-      <p>Your saved payment methods will appear here.</p>
+        <label for="marketPaymentInstructions">
+          Payment instructions
+        </label>
+        <textarea
+          id="marketPaymentInstructions"
+          name="instructions"
+          maxlength="1000"
+          placeholder="Explain how the buyer should pay"
+        ></textarea>
+
+        <p class="market-meta">
+          Check your details carefully before saving. Buyers will use
+          these details when completing an approved order.
+        </p>
+
+        <button class="action" type="submit">
+          Save Payment Method
+        </button>
+
+      </form>
+
+      <div id="marketPaymentMethods">
+        <p>Your saved payment methods will appear here.</p>
+      </div>
     </div>
-  </div>
 
   <!-- REQUEST A SERVICE -->
   <div id="marketRequest" class="market-view" hidden>
