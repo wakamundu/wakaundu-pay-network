@@ -2898,7 +2898,6 @@ main > .panel {
 
 </section>
 
-
 <!-- DEPOSITS AND WITHDRAWALS -->
 <section id="deposits" class="panel">
 
@@ -2995,26 +2994,122 @@ main > .panel {
 
 <!-- ACCOUNT BALANCES AND STATEMENTS -->
 <section id="account-balances" class="panel">
+
   <h2>🏦 Account Balances & Statements</h2>
 
+  <p>
+    Review your Wakaûndū Pay account balances and
+    access your recorded financial activity.
+  </p>
+
+  <!-- ACCOUNT BALANCE SUMMARY -->
   <div class="service-card">
-    <p>Available Balance</p>
-    <h3 id="statementAvailableBalance">KSh 0.00</h3>
 
-    <hr>
+    <h3>Available Balance</h3>
 
-    <p>Personal Savings</p>
-    <h3 id="statementSavingsBalance">KSh 0.00</h3>
+    <p>
+      Funds currently recorded as available in your account.
+    </p>
 
-    <hr>
+    <h2 id="statementAvailableBalance">
+      KSh 0.00
+    </h2>
 
-    <p>Locked Savings</p>
-    <h3 id="statementLockedBalance">KSh 0.00</h3>
   </div>
 
-  <p>View your recorded transactions in your transaction history.</p>
-  <button type="button" data-open="history">📋 View Transaction History</button>
-  <button type="button" data-home>Back to Home</button>
+  <div class="service-card">
+
+    <h3>Personal Savings</h3>
+
+    <p>
+      Funds recorded in your personal savings balance.
+    </p>
+
+    <h2 id="statementSavingsBalance">
+      KSh 0.00
+    </h2>
+
+  </div>
+
+  <div class="service-card">
+
+    <h3>Locked Savings</h3>
+
+    <p>
+      Funds recorded in your locked savings balance.
+    </p>
+
+    <h2 id="statementLockedBalance">
+      KSh 0.00
+    </h2>
+
+  </div>
+
+  <!-- ACCOUNT STATEMENTS -->
+  <div class="service-card">
+
+    <h3>📋 Transaction Statements</h3>
+
+    <p>
+      Review recorded deposits, withdrawals, transfers
+      and other account transactions.
+    </p>
+
+    <button
+      type="button"
+      class="action"
+      data-open="history"
+    >
+      View Transaction History
+    </button>
+
+  </div>
+
+  <!-- BANKING SHORTCUTS -->
+  <div class="service-card">
+
+    <h3>Quick Banking Access</h3>
+
+    <button
+      type="button"
+      class="action"
+      data-open="personal"
+    >
+      Personal & Locked Savings
+    </button>
+
+    <button
+      type="button"
+      class="action"
+      data-open="deposits"
+    >
+      Deposits & Withdrawals
+    </button>
+
+    <button
+      type="button"
+      class="action"
+      data-open="global-transfer"
+    >
+      Global Transfers
+    </button>
+
+  </div>
+
+  <small>
+    Balances must come from the authenticated account
+    data. Pending transactions must not be presented
+    as completed payments.
+  </small>
+
+  <button
+    type="button"
+    class="back"
+    data-home
+  >
+    Back to Dashboard
+  </button>
+
 </section>
 
 <!-- GLOBAL TRANSFER -->
